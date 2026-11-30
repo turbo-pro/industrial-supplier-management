@@ -1,5 +1,10 @@
 # 自动续推交接
 
+2026-11-30：GAP-01 匿名读取拒绝和跨租户拒绝复验已推送至 62aac3e。真实 HTTP 与隔离 MySQL 2 项、接口契约 13 项通过。外部告警投递待接入，GAP-01 保持开放。见[安全事件专项](support-security-event-task.md)。
+
+下一切片为 GAP-02 / B1-04、07、12 / SITE-AT-009 的项目停用闭环。复用现有组织停用接口，先以两个场站验证：从候选移除停用场站，旧场站令牌拒绝项目新建；授权的组织总览仍可查看该场站历史项目，另一场站操作正常。先核对原组织停用校验和项目入口是否已满足，按缺口决定修改范围。项目场站 ID 和历史记录保留；若仅补验收，回滚测试即可。其他现场领域后续各自验证。
+
+
 2026-11-11 final acceptance: session audit detail delivered in 91f3795/ff8789d. Real HTTP + isolated MySQL 1/1 and API contract 13/13 passed (output/support-detail/http-history-verified.log); Console build and mock Chrome 2/2 passed. Role permission withdrawal rejects business reads while frozen historical scope remains unchanged. Expired detail is derived without modifying the stored session; missing session returns 404.
 
 Clean HEAD HTTPS/Nginx/Chrome/two-frontend integration and final isolated database assertions passed: output/playwright/support-workspace-proxy-e2e-1794350531253/database-assertions.txt; driver log output/support-detail/https-recheck.log. Initial browser assertion incorrectly assumed only two approved fields; corrected to allow the actual approved field set. Reviewed output/playwright/tenant-support/session-detail.png: metadata, frozen scope, scope warning and reload control visible. Earlier in-progress entries are superseded by this result.
@@ -330,3 +335,5 @@ Console界面与回归入口整理（2026-11-05）：用户要求专业化界面
 - 最终HTTP/隔离MySQL7/7、V89升级1/1（业务行保持/V25 checksum1394665689/无重复迁移）、独立暂存Console25/25/构建及契约一致、客户端10/10；真实Chrome双身份及最终库1/1：创建丢响应原键重试→提交→独立批准未启用→原申请人取消，1申请/1审批/4事件及审计，原租户账号/角色和业务数据不变。见[专项Review](support-request-review.md)，证据output/playwright/support-requests，运行support-requests-e2e-1793802717743。
 - 首次隔离测试发现权限编号与V61冲突，改尚未发布V90为1124/1125后新隔离库验证；未改历史迁移、未repair/清库或写开发库，仅清理自建资源，用户视觉/打印/规划草稿保留。
 - 本切片不是完整跨租户支持访问。下一优先租户授权策略/审批及固定请求上界与当前IAM角色/数据/字段交集，再实现一次性进入、限时双身份只读会话、全局横幅、撤权/到期和访问日志；不跳过PRD68禁止项或宣布B1/127包完成。
+
+2026-11-30，GAP-02 / SITE-AT-009 项目页面恢复切片。场站入口返回 403 后清除旧选择和项目数据，刷新有效场站。有组织总览权限的用户可以从错误提示进入只读历史项目列表。仅修改管理端项目入口、工作区及浏览器回归。管理端构建成功，模拟接口 Chrome 6/6，截图在 output/playwright/project-entry/site-recovery.png。回滚应用页面提交即可。真实场站停用、旧令牌拒写与历史查询的隔离库联验仍待核对，SITE-AT-009 整体验收保持开放。

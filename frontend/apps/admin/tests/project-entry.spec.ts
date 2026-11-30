@@ -33,3 +33,19 @@ test('unclassified legacy still enters the established ledger',async({page})=>{
 test('organization-only reader opens readonly overview without a site permission error',async({page})=>{
  await mock(page,{overview:true,details:false,hqOnly:true});await expect(page.getByRole('heading',{name:'组织项目总览',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'场站项目',exact:true})).toHaveCount(0);await expect(page.getByRole('heading',{name:'场站项目工作区',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'查看详情',exact:true})).toBeDisabled();
 });
+
+test('blocked site entry offers authorized historical project recovery', async ({ page }) => {
+ await mock(page, { overview: true });
+ await page.route('**/api/site-context', route => route.fulfill({
+  status: 403,
+  json: { success: false, error: { code: 'FORBIDDEN', message: '场站当前不可用' } },
+ }));
+ await page.getByRole('button', { name: '进入场站', exact: true }).click();
+ await expect(page.getByRole('alert').filter({ hasText: '场站当前不可用' })).toBeVisible();
+ const history = page.getByRole('button', { name: '在组织总览查看历史项目' });
+ await expect(history).toBeVisible();
+ await page.screenshot({ path: '../../../output/playwright/project-entry/site-recovery.png' });
+ await history.click();
+ await expect(page.getByText('历史总部项目', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: '新建场站项目' })).toHaveCount(0);
+});

@@ -6,6 +6,9 @@ import { ElMessageBox } from 'element-plus';
 type Project=components['schemas']['ProjectSummary'];
 type Detail=components['schemas']['Project'];
 type Issued=components['schemas']['SiteContextIssued'];
+const props = defineProps<{ canViewOrganizationProjects?: boolean }>();
+const emit = defineEmits<{ openOrganizationOverview: [] }>();
+const needsSiteRecovery = ref(false);
 const session=useSessionStore();
 const errorFocus=ref<HTMLElement>();
 const options=ref<components['schemas']['PersonalSiteOption'][]>([]),selected=ref<string>(),context=ref<Issued>();
@@ -20,9 +23,16 @@ const form=reactive<components['schemas']['SaveProject']>({projectCode:'',name:'
 const states:Record<string,string>={PLANNED:'计划中',ACTIVE:'进行中',SUSPENDED:'已暂停',COMPLETED:'已完成',CANCELLED:'已取消'};
 let timer:ReturnType<typeof setTimeout>|undefined,epoch=0,siteSearch=0,supplierSearch=0,mounted=true;
 function clear(){epoch++;supplierSearch++;suppliers.value=[];supplierBusy.value=false;listError.value=false;if(timer)clearTimeout(timer);context.value=undefined;rows.value=[];total.value=0;detail.value=undefined;dialog.value=false;unknown.value=false;access.value={canManage:false,canChangeStatus:false};loading.value=false;}
-function fail(result:{response:Response;error?:{error:{message:string}}}){const message=result.error?.error.message??'请求失败，请重试';if(result.response.status===401||result.response.status===403)clear();error.value=message;}
+function fail(result:{response:Response;error?:{error:{message:string}}}){const message=result.error?.error.message??'请求失败，请重试';if (result.response.status === 401 || result.response.status === 403) {
+  clear();
+  selected.value = undefined;
+  options.value = [];
+  notice.value = '';
+  needsSiteRecovery.value = result.response.status === 403;
+  if (needsSiteRecovery.value) void sites();
+ }error.value=message;}
 async function sites(page=0){const generation=++siteSearch;optionError.value='';try{const r=await session.client.GET('/site-preferences/options',{params:{query:{q:siteQuery.value,page,size:20}}});if(!mounted||generation!==siteSearch)return;if(r.error||!r.data?.data){optionError.value=r.error?.error.message??'接口未返回完整资料，请重试';return;}options.value=r.data.data.items;sitePage.value=page;siteTotal.value=r.data.data.total;}catch{if(mounted&&generation===siteSearch)optionError.value='候选场站读取失败，请重新查询';}}
-async function enter(){if(busy.value||saving.value)return;busy.value=true;clear();const generation=epoch;error.value='';notice.value='';try{const r=await session.client.POST('/site-context',{body:{siteId:selected.value??null}});if(!mounted||generation!==epoch)return;if(r.error||!r.data?.data){fail(r);return;}context.value=r.data.data;query.page=0;query.keyword='';query.status=undefined;
+async function enter(){if(busy.value||saving.value)return;busy.value=true;clear();const generation=epoch;error.value='';notice.value='';try{const r=await session.client.POST('/site-context',{body:{siteId:selected.value??null}});if(!mounted||generation!==epoch)return;if(r.error||!r.data?.data){fail(r);return;}context.value=r.data.data;needsSiteRecovery.value=false;query.page=0;query.keyword='';query.status=undefined;
  timer=setTimeout(()=>{clear();error.value='场站会话已过期，请重新进入；未确认的保存结果请在重新进入后核对项目编码。';},Math.max(0,Date.parse(r.data.data.expiresAt)-Date.now()));await load();}catch{if(mounted&&generation===epoch){clear();error.value='进入失败，请重新选择场站';}}finally{if(mounted)busy.value=false;}}
 async function load(){if(!context.value||saving.value)return;const generation=++epoch,header={'X-Site-Context':context.value.contextToken};loading.value=true;listError.value=false;error.value='';rows.value=[];total.value=0;detail.value=undefined;
  try{const rights=await session.client.GET('/site-projects/access',{params:{header}});if(!mounted||generation!==epoch)return;if(rights.error||!rights.data?.data){listError.value=true;fail(rights);return;}access.value=rights.data.data;
@@ -42,13 +52,17 @@ async function save(){if(!context.value||saving.value||unknown.value)return;
 async function status(next:components['schemas']['ProjectStatus']){if(!context.value||!detail.value||saving.value||unknown.value)return;const target=detail.value,generation=epoch,token=context.value.contextToken;let reason:string|undefined;
  try{reason=['SUSPENDED','CANCELLED'].includes(next)?(await ElMessageBox.prompt('请填写原因','项目状态变更',{inputPattern:/\S+/,inputErrorMessage:'必须填写原因'})).value:undefined;if(!reason)await ElMessageBox.confirm(`确认将项目改为“${states[next]}”？`,'项目状态确认');}catch{return;}
  if(!context.value||generation!==epoch||detail.value?.id!==target.id)return;saving.value=true;error.value='';notice.value='';try{const r=await session.client.POST('/site-projects/{id}/status',{params:{path:{id:target.id},header:{'X-Site-Context':token}},body:{status:next,reason,version:target.version}});if(!mounted||generation!==epoch)return;if(r.error||!r.data?.data){if(r.response.status>=500){unknown.value=true;error.value='结果尚未确认，请关闭表单并重新查询，按项目编码核对后再操作。';}else fail(r);return;}const changed=r.data.data;detail.value=changed;rows.value=rows.value.map(row=>row.id===target.id?{...row,status:changed.status,version:changed.version,updatedAt:changed.updatedAt}:row);notice.value='项目状态已更新';}catch{if(mounted&&generation===epoch)unknown.value=true;}finally{if(mounted)saving.value=false;}if(unknown.value)error.value='状态结果尚未确认，请重新查询核对。';}
-watch(()=>session.accessToken,()=>{clear();siteSearch++;supplierSearch++;options.value=[];suppliers.value=[];selected.value=undefined;error.value='';notice.value='';if(session.accessToken)void sites();});
+watch(()=>session.accessToken,()=>{clear();siteSearch++;supplierSearch++;needsSiteRecovery.value=false;options.value=[];suppliers.value=[];selected.value=undefined;error.value='';notice.value='';if(session.accessToken)void sites();});
 onMounted(()=>{void sites();});onBeforeUnmount(()=>{mounted=false;clear();siteSearch++;supplierSearch++;});
 </script>
 <template>
 <section class="site-project-page">
  <h1>场站项目工作区</h1><p>本页项目按当前授权场站管理。供应商是租户共享主体；原组织台账及其他业务入口尚未随本页切换。</p>
  <p v-if="error&&!dialog" ref="errorFocus" tabindex="-1" role="alert" class="form-error">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
+ <div v-if="needsSiteRecovery" class="actions recovery-actions">
+  <el-button @click="sites()">刷新可用场站</el-button>
+  <el-button v-if="props.canViewOrganizationProjects" @click="emit('openOrganizationOverview')">在组织总览查看历史项目</el-button>
+ </div>
  <el-card shadow="never"><el-form label-position="top" @submit.prevent="sites(0)"><el-form-item label="搜索授权场站"><el-input v-model="siteQuery" aria-label="搜索授权场站" maxlength="100" :disabled="busy||saving"/></el-form-item><el-button native-type="submit" :disabled="busy||saving">查询场站</el-button></el-form>
  <el-alert v-if="optionError" :title="optionError" type="error" :closable="false"/>
  <el-form label-position="top" class="site-choice" @submit.prevent="enter"><el-form-item label="经营场站"><el-select v-model="selected" clearable :disabled="busy||saving" aria-label="经营场站" placeholder="使用有效首选或唯一授权场站"><el-option v-for="s in options" :key="s.id" :value="s.id" :label="`${s.name}（${s.code}）`"/></el-select></el-form-item><el-button native-type="submit" type="primary" :loading="busy" :disabled="saving">进入场站</el-button></el-form>
@@ -78,6 +92,7 @@ onMounted(()=>{void sites();});onBeforeUnmount(()=>{mounted=false;clear();siteSe
 </section>
 </template>
 <style scoped>
+.recovery-actions{margin-bottom:16px;}
 .form-error{color:var(--el-color-danger);border:1px solid var(--el-color-danger-light-7);padding:12px;border-radius:6px;}
 .site-project-page {min-width:0;max-width:1200px;}.site-project-page p{line-height:1.6;overflow-wrap:anywhere;}.el-select{width:100%;}.site-choice,.filters,.project-detail{margin-top:20px;}.actions{display:flex;gap:8px;flex-wrap:wrap;}.actions .el-button{margin-left:0;}.table-region{max-width:100%;overflow-x:auto;}dd{margin:4px 0 16px;overflow-wrap:anywhere;}h2{font-size:20px;}.el-alert{margin-bottom:12px;}
 </style>

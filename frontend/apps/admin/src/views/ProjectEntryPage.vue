@@ -20,7 +20,7 @@ watch(()=>session.accessToken,()=>{void load();});onMounted(load);onBeforeUnmoun
    <ContractProjectPage v-if="!access.siteContextRequired&&access.legacyWritesAllowed"/>
    <template v-else-if="access.siteContextRequired">
     <nav class="entry-views" aria-label="项目视角"><el-button v-if="access.canEnterSiteWorkspace" :type="!overview?'primary':'default'" :aria-pressed="!overview" @click="overview=false">场站项目</el-button><el-button v-if="access.canViewOrganizationProjects" :type="overview?'primary':'default'" :aria-pressed="overview" @click="overview=true">组织项目总览（只读）</el-button></nav>
-    <OrganizationProjectOverview v-if="overview&&access.canViewOrganizationProjects" :can-view-details="access.canViewOrganizationProjectDetails"/><SiteProjectPage v-else-if="access.canEnterSiteWorkspace"/><el-alert v-else title="未获得场站或组织项目视角，请联系管理员授权" type="warning" :closable="false"/>
+    <OrganizationProjectOverview v-if="overview&&access.canViewOrganizationProjects" :can-view-details="access.canViewOrganizationProjectDetails"/><SiteProjectPage v-else-if="access.canEnterSiteWorkspace" :can-view-organization-projects="access.canViewOrganizationProjects" @open-organization-overview="overview=true"/><el-alert v-else title="未获得场站或组织项目视角，请联系管理员授权" type="warning" :closable="false"/>
    </template><el-alert v-else title="项目入口状态不一致，请联系管理员核对" type="error" :closable="false"/>
   </template>
  </section>
