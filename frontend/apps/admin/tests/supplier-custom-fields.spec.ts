@@ -36,3 +36,43 @@ test('edits published fields in supplier detail', async ({ page }) => {
   await expect(section.getByText('华东', { exact: true })).toBeVisible();
   await section.screenshot({ path: '../../../output/supplier-custom-fields/record.png' });
 });
+
+test('creates the supplier and its required field from the same dialog', async ({ page }) => {
+  let created = false;
+  await page.addInitScript(() => {
+    sessionStorage.setItem('ism.admin.accessToken', 'test-token');
+    sessionStorage.setItem('ism.admin.actorId', '1');
+  });
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    let data: unknown = [];
+    if (path === '/api/organizations/current') data = { id: '1', name: '总部', code: 'HQ', type: 'HEADQUARTERS' };
+    if (path === '/api/suppliers') {
+      expect(route.request().method()).toBe('GET');
+      data = { items: [], total: 0 };
+    }
+    if (path === '/api/suppliers/creation-fields') {
+      data = { revisionId: '71', version: 0, values: {},
+        fields: [{ code: 'ext_region', label: '服务区域', required: true }] };
+    }
+    if (path === '/api/suppliers/with-custom-fields') {
+      expect(route.request().postDataJSON()).toMatchObject({
+        supplier: { code: 'SUP-NEW', name: '新供应商', organizationId: '1' },
+        customFields: { revisionId: '71', version: 0, values: { ext_region: '华南' } },
+      });
+      created = true;
+      data = { id: '52', version: 1 };
+    }
+    await route.fulfill({ json: { success: true, data } });
+  });
+  await page.goto('/suppliers/master');
+  await page.getByRole('button', { name: /新建供应商/ }).first().click();
+  const dialog = page.getByRole('dialog', { name: '新建供应商档案' });
+  await dialog.getByRole('textbox', { name: /供应商编码/ }).fill('SUP-NEW');
+  await dialog.getByRole('textbox', { name: /供应商名称/ }).fill('新供应商');
+  await dialog.getByRole('textbox', { name: '服务区域' }).fill('华南');
+  await dialog.screenshot({ path: '../../../output/supplier-custom-fields/create.png' });
+  await dialog.getByRole('button', { name: /保存|创建/ }).click();
+  await expect(dialog).toBeHidden();
+  expect(created).toBe(true);
+});

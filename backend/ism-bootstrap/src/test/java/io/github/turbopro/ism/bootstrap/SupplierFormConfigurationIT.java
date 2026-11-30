@@ -26,6 +26,27 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         assertThat(revision).matches("[0-9]+");
         assertThat(ok(request("POST", route + "/publish", admin, "publish", command))).isEqualTo(published);
         assertThat(request("POST", route + "/publish", admin, "stale", command).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        jdbc.update("""
+                UPDATE plt_package_module pm JOIN plt_tenant t ON t.package_version_id=pm.package_version_id
+                JOIN plt_module m ON m.id=pm.module_id
+                SET pm.quota_json=JSON_OBJECT('SUPPLIER_COUNT',10)
+                WHERE t.id=? AND m.module_code='SUPPLIER'
+                """, tenant.tenant());
+        var publishedFields = ok(request("GET", "/api/suppliers/creation-fields", admin, null, null));
+        assertThat(publishedFields.path("revisionId").asText()).isEqualTo(revision);
+        var supplierBody = Map.of("code", "EXT-CREATE", "name", "扩展字段建档",
+                "type", "MANUFACTURER", "riskLevel", "LOW", "organizationId",
+                Long.toString(tenant.headquarters()), "version", 0);
+        String createRoute = "/api/suppliers/with-custom-fields";
+        var missing = request("POST", createRoute, admin, null, Map.of("supplier", supplierBody,
+                "customFields", Map.of("version", 0, "revisionId", revision, "values", Map.of())));
+        assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sup_supplier WHERE tenant_id=? AND supplier_code='EXT-CREATE'",
+                Integer.class, tenant.tenant())).isZero();
+        var created = ok(request("POST", createRoute, admin, null, Map.of("supplier", supplierBody,
+                "customFields", Map.of("version", 0, "revisionId", revision, "values", Map.of("ext_region", "华南")))));
+        assertThat(ok(request("GET", "/api/suppliers/" + created.path("id").asText() + "/custom-fields",
+                admin, null, null)).path("values").path("ext_region").asText()).isEqualTo("华南");
         String recordRoute = "/api/suppliers/" + supplier(tenant) + "/custom-fields";
         var before = ok(request("GET", recordRoute, admin, null, null));
         assertThat(before.path("revisionId").asText()).isEqualTo(revision);

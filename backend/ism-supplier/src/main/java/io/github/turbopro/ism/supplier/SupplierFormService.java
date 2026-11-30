@@ -28,6 +28,36 @@ public class SupplierFormService {
     public record SaveValues(@NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}") String revisionId,
                              @Min(0) int version, @NotNull @Size(max = 30) Map<String, @NotNull @Size(max = 500) String> values) {}
 
+    public record CreateWithFields(@NotNull @Valid SupplierModels.SaveSupplier supplier,
+                                   @NotNull @Valid SaveValues customFields) {}
+
+    public RecordFields publishedFields() {
+        long tenantId = TenantContext.require().tenantId();
+        var config = mapper.find(tenantId);
+        String revision = config == null ? null : config.publishedRevisionId();
+        return new RecordFields(revision, 0, revision == null ? List.of() : definition(tenantId, revision), Map.of());
+    }
+
+    @Transactional
+    public SupplierModels.SupplierView createWithFields(CreateWithFields command) {
+        var actor = TenantContext.require();
+        var config = mapper.lock(actor.tenantId());
+        var fields = command.customFields();
+        if (fields.version() != 0 || config == null || !fields.revisionId().equals(config.publishedRevisionId())) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "已发布字段版本发生变化，请重新加载扩展字段");
+        }
+        validateValues(definition(actor.tenantId(), fields.revisionId()), fields.values());
+        var supplier = suppliers.create(command.supplier());
+        long supplierId = Long.parseLong(supplier.id());
+        if (mapper.saveValues(actor.tenantId(), supplierId, supplier.version(), fields.revisionId(),
+                encode(fields.values()), actor.actorId()) != 1) {
+            throw new ApiException(CommonErrorCode.CONFLICT);
+        }
+        audit.append(new AuditService.AuditCommand("SUPPLIER_CUSTOM_FIELDS_UPDATE", "SUPPLIER", supplierId,
+                null, Map.of(), Map.of("revisionId", fields.revisionId()), null, null));
+        return suppliers.get(supplierId);
+    }
+
     private final SupplierService suppliers;
     private final SupplierFormMapper mapper;
     private final ObjectMapper json;
@@ -88,16 +118,7 @@ public class SupplierFormService {
         if (current.version() != command.version() || !command.revisionId().equals(current.revisionId())) {
             throw new ApiException(CommonErrorCode.CONFLICT, "档案或字段版本已更新，请重新打开详情");
         }
-        var known = new HashSet<String>();
-        for (Field field : current.fields()) {
-            known.add(field.code());
-            if (field.required() && command.values().getOrDefault(field.code(), "").isBlank()) {
-                throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "请填写：" + field.label());
-            }
-        }
-        if (!known.containsAll(command.values().keySet())) {
-            throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "存在未定义的扩展字段");
-        }
+        validateValues(current.fields(), command.values());
         if (mapper.saveValues(actor.tenantId(), supplierId, command.version(), command.revisionId(),
                 encode(command.values()), actor.actorId()) != 1) {
             throw new ApiException(CommonErrorCode.CONFLICT);
@@ -105,6 +126,27 @@ public class SupplierFormService {
         audit.append(new AuditService.AuditCommand("SUPPLIER_CUSTOM_FIELDS_UPDATE", "SUPPLIER", supplierId,
                 null, Map.of(), Map.of("revisionId", command.revisionId()), null, null));
         return new RecordFields(current.revisionId(), current.version() + 1, current.fields(), command.values());
+    }
+
+    private void validateValues(List<Field> definition, Map<String, String> values) {
+        var known = new HashSet<String>();
+        for (Field field : definition) {
+            known.add(field.code());
+            if (field.required() && values.getOrDefault(field.code(), "").isBlank()) {
+                throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "请填写：" + field.label());
+            }
+        }
+        if (!known.containsAll(values.keySet())) {
+            throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "存在未定义的扩展字段");
+        }
+    }
+
+    private List<Field> definition(long tenantId, String revision) {
+        try {
+            return json.readValue(mapper.revision(tenantId, revision), new TypeReference<>() {});
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Invalid supplier field definition", e);
+        }
     }
 
     private RecordFields fields(long supplierId, int version, boolean lockCurrent) {
@@ -118,7 +160,7 @@ public class SupplierFormService {
         }
         if (revision == null) return new RecordFields(null, version, List.of(), Map.of());
         try {
-            List<Field> definition = json.readValue(mapper.revision(tenantId, revision), new TypeReference<>() {});
+            List<Field> definition = definition(tenantId, revision);
             Map<String, String> values = stored.fieldValues() == null ? Map.of()
                     : json.readValue(stored.fieldValues(), new TypeReference<>() {});
             return new RecordFields(revision, version, definition, values);

@@ -3856,6 +3856,27 @@ paths:
         '200': { description: Saved supplier fields, content: { application/json: { schema: { $ref: '#/components/schemas/SupplierRecordFieldsResponse' } } } }
         '409': { $ref: '#/components/responses/ApiFailure' }
         '422': { $ref: '#/components/responses/ApiFailure' }
+  /suppliers/creation-fields:
+    get:
+      operationId: getSupplierCreationFields
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Published supplier fields, content: { application/json: { schema: { $ref: '#/components/schemas/SupplierRecordFieldsResponse' } } } }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+  /suppliers/with-custom-fields:
+    post:
+      operationId: createSupplierWithCustomFields
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSupplierWithCustomFields' }
+      responses:
+        '200': { description: Created supplier, content: { application/json: { schema: { $ref: '#/components/schemas/SupplierResponse' } } } }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '409': { $ref: '#/components/responses/ApiFailure' }
+        '400': { $ref: '#/components/responses/ApiFailure' }
   /suppliers:
     get:
       operationId: listSuppliers
@@ -4691,6 +4712,12 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/FailureResponse' }
   schemas:
+    CreateSupplierWithCustomFields:
+      type: object
+      required: [supplier, customFields]
+      properties:
+        supplier: { $ref: '#/components/schemas/SaveSupplier' }
+        customFields: { $ref: '#/components/schemas/SaveSupplierCustomFields' }
     SaveSupplierCustomFields:
       type: object
       required: [revisionId, version, values]

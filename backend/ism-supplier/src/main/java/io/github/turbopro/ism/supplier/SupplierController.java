@@ -32,4 +32,16 @@ public class SupplierController {
             @Valid @RequestBody SupplierFormService.SaveValues command) {
         return responses.success(forms.saveValues(id, command));
     }
+    @GetMapping("/creation-fields")
+    @RequiresPermission("supplier:master:create")
+    ApiResponse<SupplierFormService.RecordFields> creationFields() {
+        return responses.success(forms.publishedFields());
+    }
+
+    @PostMapping("/with-custom-fields")
+    @RequiresPermission("supplier:master:create")
+    ApiResponse<SupplierModels.SupplierView> createWithFields(
+            @Valid @RequestBody SupplierFormService.CreateWithFields command) {
+        return responses.success(forms.createWithFields(command));
+    }
 }
