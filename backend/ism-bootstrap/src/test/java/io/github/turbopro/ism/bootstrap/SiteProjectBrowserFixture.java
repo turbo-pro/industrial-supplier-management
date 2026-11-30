@@ -13,6 +13,10 @@ class SiteProjectBrowserFixture extends SiteProjectSupport {
         long deadline=System.nanoTime()+Duration.ofMinutes(6).toNanos();while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();assertThat(count("prj_project",f.tenant())).isOne();
         var row=jdbc.queryForMap("SELECT organization_id,project_name,status,version FROM prj_project WHERE tenant_id=?",f.tenant());assertThat(((Number)row.get("organization_id")).longValue()).isEqualTo(f.first());assertThat(row.get("project_name")).isEqualTo("浏览器检修更新");assertThat(row.get("status")).isEqualTo("ACTIVE");assertThat(((Number)row.get("version")).intValue()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT status FROM iam_organization WHERE tenant_id=? AND id=?",
+                String.class,f.tenant(),f.second())).isEqualTo("DISABLED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND object_id=? AND action='ORGANIZATION_DISABLE'",
+                Integer.class,f.tenant(),f.second())).isOne();
         assertThat(jdbc.queryForObject("SELECT organization_id FROM sup_supplier WHERE id=?",Long.class,supplier)).isEqualTo(f.headquarters());assertThat(count("iam_user_site_preference",f.tenant())).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action IN ('PROJECT_CREATE','PROJECT_STATUS')",Integer.class,f.tenant())).isEqualTo(2);
     }

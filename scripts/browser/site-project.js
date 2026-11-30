@@ -18,4 +18,20 @@ async page => {
  await page.setViewportSize({width:375,height:812});await page.screenshot({path:'output/playwright/site-project/mobile.png',fullPage:true});
  await area.locator('.site-choice .el-select__wrapper').click();await page.getByRole('option',{name:'第二工厂（SECOND-SITE）',exact:true}).click();await page.getByRole('button',{name:'进入场站',exact:true}).click();await area.getByText('当前场站没有符合条件的项目',{exact:true}).waitFor();if(await area.getByText('浏览器检修更新',{exact:true}).count())throw new Error('Previous site project remained visible');
  await page.screenshot({path:'output/playwright/site-project/second-site.png',fullPage:true});
+ await page.setViewportSize({width:1280,height:900});
+ const management=await page.context().newPage();
+ await management.goto(base+'/system/sites');
+ await management.evaluate(values=>{for(const [key,value] of Object.entries(values))sessionStorage.setItem(key,value);},await page.evaluate(()=>Object.fromEntries(Object.entries(sessionStorage).filter(([key])=>key.startsWith('ism.admin.')))));
+ await management.reload();
+ await management.getByRole('button',{name:'停用场站 第二工厂',exact:true}).click();
+ await management.getByRole('button',{name:'确认停用',exact:true}).click();
+ await management.getByRole('row').filter({hasText:'第二工厂'}).getByText('已停用',{exact:true}).waitFor();
+ await management.screenshot({path:'output/playwright/site-project/site-disabled.png',fullPage:true});
+ await page.getByRole('button',{name:'查询项目',exact:true}).click();
+ await area.getByRole('button',{name:'刷新可用场站',exact:true}).waitFor();
+ await area.locator('.site-choice .el-select__wrapper').click();
+ await page.getByRole('option',{name:'第一工厂（MAIN_SITE）',exact:true}).waitFor();
+ if(await page.getByRole('option',{name:'第二工厂（SECOND-SITE）',exact:true}).count())throw new Error('Disabled site remained available');
+ await management.close();
+
 }
