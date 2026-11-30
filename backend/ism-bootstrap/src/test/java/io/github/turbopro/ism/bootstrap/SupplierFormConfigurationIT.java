@@ -26,11 +26,21 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         assertThat(revision).matches("[0-9]+");
         assertThat(ok(request("POST", route + "/publish", admin, "publish", command))).isEqualTo(published);
         assertThat(request("POST", route + "/publish", admin, "stale", command).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        String recordRoute = "/api/suppliers/" + supplier(tenant) + "/custom-fields";
+        var before = ok(request("GET", recordRoute, admin, null, null));
+        assertThat(before.path("revisionId").asText()).isEqualTo(revision);
+        var values = Map.of("version", 0, "revisionId", revision, "values", Map.of("ext_region", "华东"));
+        var saved = ok(request("PUT", recordRoute, admin, null, values));
+        assertThat(saved.path("version").asInt()).isOne();
+        assertThat(saved.path("values").path("ext_region").asText()).isEqualTo("华东");
+        assertThat(request("PUT", recordRoute, admin, null, values).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         ok(request("PUT", route + "/draft", admin, "empty-draft", Map.of("version", 2, "fields", List.of())));
         assertThat(jdbc.queryForObject("SELECT definition FROM sup_custom_form_revision WHERE tenant_id=? AND id=?",
                 String.class, tenant.tenant(), revision)).contains("ext_region");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sup_custom_form_revision WHERE tenant_id=?",
                 Integer.class, tenant.tenant())).isOne();
+        ok(request("POST", route + "/publish", admin, "publish-empty", Map.of("version", 3)));
+        assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(saved);
         String other = tenantLogin(fixture(), "pref-admin");
         assertThat(ok(request("GET", route, other, null, null)).path("version").asInt()).isZero();
     }

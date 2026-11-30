@@ -42,4 +42,22 @@ interface SupplierFormMapper extends TenantScopedMapper {
             WHERE tenant_id=#{tenantId}
             """)
     int publish(long tenantId, long revisionId);
+
+    record SupplierFields(long id, String revisionId, String fieldValues) {}
+
+    @Select("""
+            SELECT id, CAST(custom_form_revision_id AS CHAR) AS revision_id, custom_field_values AS field_values
+            FROM sup_supplier WHERE tenant_id=#{tenantId} AND id=#{id} AND deleted=0
+            """)
+    SupplierFields supplierFields(long tenantId, long id);
+
+    @Select("SELECT definition FROM sup_custom_form_revision WHERE tenant_id=#{tenantId} AND id=#{id}")
+    String revision(long tenantId, String id);
+
+    @Update("""
+            UPDATE sup_supplier SET custom_form_revision_id=#{revisionId},custom_field_values=#{values},
+                version=version+1,updated_by=#{actorId}
+            WHERE tenant_id=#{tenantId} AND id=#{id} AND version=#{version} AND deleted=0 AND status <> 'EXITED'
+            """)
+    int saveValues(long tenantId, long id, int version, String revisionId, String values, long actorId);
 }

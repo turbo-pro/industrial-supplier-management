@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 import SupplierPortalInvitations from './SupplierPortalInvitations.vue';
+import SupplierCustomFields from '../components/SupplierCustomFields.vue';
 
 type Supplier=components['schemas']['Supplier'];
 type Save=components['schemas']['SaveSupplier'];
@@ -70,6 +71,8 @@ async function changeStatus(status:'ACTIVE'|'SUSPENDED'){const d=detail.value;if
         <div v-else><el-select v-model="categoryIds" multiple filterable style="width:420px" placeholder="选择采购品类，最多 20 项"><el-option v-for="c in categories" :key="c.id" :label="c.name+(c.status==='INACTIVE'?'（已停用）':'')" :value="c.id" :disabled="c.status==='INACTIVE'&&!categoryIds.includes(c.id)"/></el-select><el-button :loading="categoryBusy" type="primary" style="margin-left:8px" @click="saveCategories">保存</el-button><el-button @click="categoryEditing=false;load()">取消</el-button></div>
         <h3>联系人</h3><el-table :data="detail.contacts??[]" size="small"><el-table-column prop="name" label="姓名" min-width="100"/><el-table-column prop="position" label="职务" min-width="100"/><el-table-column prop="mobile" label="手机" min-width="130"/><el-table-column prop="telephone" label="电话" min-width="130"/><el-table-column prop="email" label="邮箱" min-width="180"/><el-table-column label="主要" width="70"><template #default="{row}">{{row.primary?'是':'否'}}</template></el-table-column></el-table>
         <div v-if="detail.status!=='EXITED'" style="margin-top:16px"><el-button type="primary" @click="beginEdit">编辑档案</el-button><el-button v-if="detail.status==='ACTIVE'" type="warning" :loading="busy" @click="changeStatus('SUSPENDED')">停用</el-button><el-button v-if="detail.status==='DRAFT'||detail.status==='SUSPENDED'" type="success" :loading="busy" @click="changeStatus('ACTIVE')">启用</el-button></div>
+        <SupplierCustomFields v-if="modelValue" :supplier-id="detail.id" :version="detail.version"
+          :editable="detail.status !== 'EXITED'" @saved="detail.version = $event; emit('changed')" />
         <SupplierPortalInvitations :key="detail.id" :supplier-id="detail.id" :supplier-status="detail.status" @changed="load();emit('changed')" />
       </template>
       <template v-else-if="form">

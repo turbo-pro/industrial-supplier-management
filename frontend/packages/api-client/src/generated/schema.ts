@@ -3365,6 +3365,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/suppliers/{id}/custom-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getSupplierCustomFields"];
+        put: operations["saveSupplierCustomFields"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/suppliers": {
         parameters: {
             query?: never;
@@ -4608,6 +4626,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SaveSupplierCustomFields: {
+            revisionId: string;
+            version: number;
+            values: {
+                [key: string]: string;
+            };
+        };
+        SupplierRecordFieldsResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                revisionId: string | null;
+                version: number;
+                fields: components["schemas"]["SupplierFormField"][];
+                values: {
+                    [key: string]: string;
+                };
+            };
+        };
         SupplierFormField: {
             code: string;
             label: string;
@@ -15215,6 +15250,57 @@ export interface operations {
             };
             403: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
+        };
+    };
+    getSupplierCustomFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Supplier custom fields */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierRecordFieldsResponse"];
+                };
+            };
+            404: components["responses"]["ApiFailure"];
+        };
+    };
+    saveSupplierCustomFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSupplierCustomFields"];
+            };
+        };
+        responses: {
+            /** @description Saved supplier fields */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierRecordFieldsResponse"];
+                };
+            };
+            409: components["responses"]["ApiFailure"];
+            422: components["responses"]["ApiFailure"];
         };
     };
     listSuppliers: {

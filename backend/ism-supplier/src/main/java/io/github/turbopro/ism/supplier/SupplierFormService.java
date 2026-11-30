@@ -24,17 +24,23 @@ public class SupplierFormService {
     public record Publish(@Min(0) int version) {}
     public record Configuration(int version, List<Field> fields, String publishedRevisionId) {}
 
+    public record RecordFields(String revisionId, int version, List<Field> fields, Map<String, String> values) {}
+    public record SaveValues(@NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}") String revisionId,
+                             @Min(0) int version, @NotNull @Size(max = 30) Map<String, @NotNull @Size(max = 500) String> values) {}
+
+    private final SupplierService suppliers;
     private final SupplierFormMapper mapper;
     private final ObjectMapper json;
     private final OperationIdGenerator ids;
     private final AuditService audit;
 
     public SupplierFormService(SupplierFormMapper mapper, ObjectMapper json, OperationIdGenerator ids,
-                               AuditService audit) {
+                               AuditService audit, SupplierService suppliers) {
         this.mapper = mapper;
         this.json = json;
         this.ids = ids;
         this.audit = audit;
+        this.suppliers = suppliers;
     }
 
     public Configuration get() {
@@ -68,6 +74,59 @@ public class SupplierFormService {
         return get();
     }
 
+    @Transactional(readOnly = true)
+    public RecordFields fields(long supplierId) {
+        var supplier = suppliers.get(supplierId);
+        return fields(supplierId, supplier.version(), false);
+    }
+
+    @Transactional
+    public RecordFields saveValues(long supplierId, SaveValues command) {
+        var actor = TenantContext.require();
+        var supplier = suppliers.get(supplierId);
+        var current = fields(supplierId, supplier.version(), true);
+        if (current.version() != command.version() || !command.revisionId().equals(current.revisionId())) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "档案或字段版本已更新，请重新打开详情");
+        }
+        var known = new HashSet<String>();
+        for (Field field : current.fields()) {
+            known.add(field.code());
+            if (field.required() && command.values().getOrDefault(field.code(), "").isBlank()) {
+                throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "请填写：" + field.label());
+            }
+        }
+        if (!known.containsAll(command.values().keySet())) {
+            throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "存在未定义的扩展字段");
+        }
+        if (mapper.saveValues(actor.tenantId(), supplierId, command.version(), command.revisionId(),
+                encode(command.values()), actor.actorId()) != 1) {
+            throw new ApiException(CommonErrorCode.CONFLICT);
+        }
+        audit.append(new AuditService.AuditCommand("SUPPLIER_CUSTOM_FIELDS_UPDATE", "SUPPLIER", supplierId,
+                null, Map.of(), Map.of("revisionId", command.revisionId()), null, null));
+        return new RecordFields(current.revisionId(), current.version() + 1, current.fields(), command.values());
+    }
+
+    private RecordFields fields(long supplierId, int version, boolean lockCurrent) {
+        long tenantId = TenantContext.require().tenantId();
+        var stored = mapper.supplierFields(tenantId, supplierId);
+        if (stored == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
+        String revision = stored.revisionId();
+        if (revision == null) {
+            var config = lockCurrent ? mapper.lock(tenantId) : mapper.find(tenantId);
+            revision = config == null ? null : config.publishedRevisionId();
+        }
+        if (revision == null) return new RecordFields(null, version, List.of(), Map.of());
+        try {
+            List<Field> definition = json.readValue(mapper.revision(tenantId, revision), new TypeReference<>() {});
+            Map<String, String> values = stored.fieldValues() == null ? Map.of()
+                    : json.readValue(stored.fieldValues(), new TypeReference<>() {});
+            return new RecordFields(revision, version, definition, values);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Invalid supplier field snapshot", e);
+        }
+    }
+
     private SupplierFormMapper.Config lock(long tenantId, int version) {
         mapper.ensure(tenantId);
         var config = mapper.lock(tenantId);
@@ -87,7 +146,7 @@ public class SupplierFormService {
         }
     }
 
-    private String encode(List<Field> fields) {
+    private String encode(Object fields) {
         try {
             return json.writeValueAsString(fields);
         } catch (JsonProcessingException e) {
