@@ -3,6 +3,9 @@ package io.github.turbopro.ism.bootstrap;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -11,10 +14,11 @@ import org.springframework.test.context.TestPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@ExtendWith(OutputCaptureExtension.class)
 @TestPropertySource(properties = "ism.support.sessions.enabled=true")
 class SupportWorkspaceHttpIT extends TenantSupportIT {
     @Test
-    void workspaceCredentialHasItsOwnRealmAndTracksLiveConsent() {
+    void workspaceCredentialHasItsOwnRealmAndTracksLiveConsent(CapturedOutput output) {
         var tenant = fixture();
         String employee = tenantLogin(tenant, "pref-admin");
         String owner = login(false);
@@ -114,7 +118,12 @@ class SupportWorkspaceHttpIT extends TenantSupportIT {
                 """, Integer.class, sessionId)).isOne();
         assertThat(jdbc.queryForObject("SELECT access_digest FROM plt_support_session WHERE id=?",
                 String.class, sessionId)).hasSize(64).isNotEqualTo(access);
-        assertThat(post(read, Map.of("accessSecret", "X".repeat(43))).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        String invalidSecret = "X".repeat(43);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThat(post(read, Map.of("accessSecret", invalidSecret)).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        assertThat(output.getAll()).containsOnlyOnce("SUPPORT_WORKSPACE_UNVERIFIED_READ_DENIED")
+                .doesNotContain(invalidSecret, access);
         assertThat(post(read, body).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(ok(post(workspace + "/exit", body)).path("status").asText()).isEqualTo("REVOKED");
         assertThat(post(read, body).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);

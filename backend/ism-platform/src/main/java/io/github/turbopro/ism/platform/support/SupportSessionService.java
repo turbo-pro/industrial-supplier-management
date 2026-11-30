@@ -25,6 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SupportSessionService {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(SupportSessionService.class);
+    private static final long SECURITY_LOG_INTERVAL = java.time.Duration.ofMinutes(1).toNanos();
+    private final java.util.concurrent.atomic.AtomicLong lastAnonymousDenial =
+            new java.util.concurrent.atomic.AtomicLong(System.nanoTime() - SECURITY_LOG_INTERVAL);
+
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String WORKSPACE_ENTRY = "workspace-entry-v1:";
     private static final String WORKSPACE_ACCESS = "workspace-access-v1:";
@@ -242,7 +247,14 @@ public class SupportSessionService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void auditWorkspaceReadDenied(long sessionId, String access, long supplierId) {
         var candidate = sessions.workspaceCandidate(sessionId, digest(access, WORKSPACE_ACCESS));
-        if (candidate == null) return; // Unverified credentials must not attribute actions to an operator.
+        if (candidate == null) {
+            long previous = lastAnonymousDenial.get();
+            long now = System.nanoTime();
+            if (now - previous >= SECURITY_LOG_INTERVAL && lastAnonymousDenial.compareAndSet(previous, now)) {
+                LOG.warn("SUPPORT_WORKSPACE_UNVERIFIED_READ_DENIED");
+            }
+            return;
+        }
         var request = requests.get(candidate.requestId());
         try (var operator = TenantContext.open(0, candidate.operatorId())) {
             audit.append(new AuditService.AuditCommand("SUPPORT_SUPPLIER_READ_DENIED", "SUPPLIER", supplierId,
