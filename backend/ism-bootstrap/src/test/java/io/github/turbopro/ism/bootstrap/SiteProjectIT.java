@@ -11,6 +11,26 @@ class SiteProjectIT extends SiteProjectSupport {
     ResponseEntity<JsonNode> call(String method,String path,String bearer,String context,Object body){var h=new HttpHeaders();h.setBearerAuth(bearer);if(context!=null)h.set("X-Site-Context",context);return http.exchange(path,HttpMethod.valueOf(method),new HttpEntity<>(body,h),JsonNode.class);}
     JsonNode ok(ResponseEntity<JsonNode> r){assertThat(r.getStatusCode()).withFailMessage("%s",r.getBody()).isEqualTo(HttpStatus.OK);return r.getBody().path("data");}
     void scope(Fixture f,String type){jdbc.update("UPDATE iam_role_data_scope SET scope_type=? WHERE tenant_id=? AND role_id=? AND resource_code='project'",type,f.tenant(),f.role());}
+    @Test void disabledSiteRetainsHistoricalProjectsAndRejectsNewWrites() {
+        var f = fixture();
+        long supplier = supplier(f);
+        String token = tenantLogin(f, "pref-admin");
+        String firstContext = context(token, f.first());
+        String secondContext = context(token, f.second());
+        var historical = ok(call("POST", "/api/site-projects", token, secondContext,
+                project(f, supplier, "BEFORE-DISABLE", 0)));
+        ok(request("DELETE", "/api/organizations/" + f.second() + "?version=0",
+                token, "disable-second-site", null));
+        var options = ok(request("GET", "/api/site-preferences/options", token, null, null));
+        assertThat(options.path("items").findValuesAsText("id")).contains(Long.toString(f.first()))
+                .doesNotContain(Long.toString(f.second()));
+        assertThat(call("POST", "/api/site-projects", token, secondContext,
+                project(f, supplier, "AFTER-DISABLE", 0)).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(ok(request("GET", "/api/projects/" + historical.path("id").asText(),
+                token, null, null)).path("organizationId").asText()).isEqualTo(Long.toString(f.second()));
+        ok(call("POST", "/api/site-projects", token, firstContext, project(f, supplier, "OTHER-SITE", 0)));
+    }
+
     @Test void fullLifecycleHasSqlSiteIntersectionAndPreservesLegacyOwnership(){
         var f=fixture();long supplier=supplier(f);String t=tenantLogin(f,"pref-admin"),a=context(t,f.first()),b=context(t,f.second());
         assertThat(ok(request("GET","/api/suppliers?status=ACTIVE",t,null,null)).path("items").get(0).path("type").asText()).isEqualTo("SERVICE_PROVIDER");
