@@ -119,9 +119,17 @@ class SupportWorkspaceHttpIT extends TenantSupportIT {
         assertThat(jdbc.queryForObject("SELECT access_digest FROM plt_support_session WHERE id=?",
                 String.class, sessionId)).hasSize(64).isNotEqualTo(access);
         String invalidSecret = "X".repeat(43);
-        for (int attempt = 0; attempt < 3; attempt++) {
-            assertThat(post(read, Map.of("accessSecret", invalidSecret)).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        }
+        var sessionBeforeInvalidReads = jdbc.queryForMap("SELECT * FROM plt_support_session WHERE id=?", sessionId);
+        String absentRead = "/api/support-workspace/1/suppliers/" + supplierId + "/read";
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM plt_support_session WHERE id=1", Integer.class)).isZero();
+        var existingSessionDenial = post(read, Map.of("accessSecret", invalidSecret));
+        var absentSessionDenial = post(absentRead, Map.of("accessSecret", invalidSecret));
+        assertThat(existingSessionDenial.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(absentSessionDenial.getStatusCode()).isEqualTo(existingSessionDenial.getStatusCode());
+        assertThat(absentSessionDenial.getBody().path("code")).isEqualTo(existingSessionDenial.getBody().path("code"));
+        assertThat(absentSessionDenial.getBody().path("message")).isEqualTo(existingSessionDenial.getBody().path("message"));
+        assertThat(jdbc.queryForMap("SELECT * FROM plt_support_session WHERE id=?", sessionId))
+                .isEqualTo(sessionBeforeInvalidReads);
         assertThat(output.getAll()).containsOnlyOnce("SUPPORT_WORKSPACE_UNVERIFIED_READ_DENIED")
                 .doesNotContain(invalidSecret, access);
         assertThat(post(read, body).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
