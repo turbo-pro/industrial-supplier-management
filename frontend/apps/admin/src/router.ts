@@ -42,6 +42,7 @@ export default createRouter({history:createWebHistory(),routes:[
   {path:'/system/dictionaries',component:()=>import('./views/DictionaryPage.vue'),meta:{title:'字典管理'}},
   {path:'/system/settings',component:TenantSettingPage,meta:{title:'租户配置'}},
   {path:'/projects/site-ledger',component:()=>import('./views/SiteProjectPage.vue'),meta:{title:'场站项目工作区'}},
+  {path:'/system/supplier-form',component:()=>import('./views/SupplierFormConfigurationPage.vue'),meta:{title:'字段与表单'}},
   {path:'/system/sites',component:()=>import('./views/SiteManagementPage.vue'),meta:{title:'场站管理'}},
   {path:'/system/site-preference',component:()=>import('./views/SitePreferencePage.vue'),meta:{title:'首选场站'}},
   {path:'/system/users',component:UserManagementPage,meta:{title:'用户管理'}},

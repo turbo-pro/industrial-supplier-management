@@ -3785,6 +3785,56 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AssignPurchaseCategories' } } } }
       responses: { '200': { description: Supplier categories replaced, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseCategoryAssignmentResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
+  /supplier-form-configuration:
+    get:
+      operationId: getSupplierFormConfiguration
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Supplier form configuration
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierFormConfigurationResponse' }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '409': { $ref: '#/components/responses/ApiFailure' }
+  /supplier-form-configuration/draft:
+    put:
+      operationId: saveSupplierFormDraft
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierFormDraft' }
+      responses:
+        '200':
+          description: Supplier form configuration
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierFormConfigurationResponse' }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '409': { $ref: '#/components/responses/ApiFailure' }
+  /supplier-form-configuration/publish:
+    post:
+      operationId: publishSupplierForm
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierFormPublish' }
+      responses:
+        '200':
+          description: Supplier form configuration
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierFormConfigurationResponse' }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '409': { $ref: '#/components/responses/ApiFailure' }
   /suppliers:
     get:
       operationId: listSuppliers
@@ -4620,6 +4670,41 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/FailureResponse' }
   schemas:
+    SupplierFormField:
+      type: object
+      required: [code, label, required]
+      properties:
+        code: { type: string, maxLength: 64 }
+        label: { type: string, maxLength: 80 }
+        required: { type: boolean }
+    SupplierFormPublish:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+    SupplierFormDraft:
+      allOf:
+        - $ref: '#/components/schemas/SupplierFormPublish'
+        - type: object
+          required: [fields]
+          properties:
+            fields:
+              type: array
+              maxItems: 30
+              items: { $ref: '#/components/schemas/SupplierFormField' }
+    SupplierFormConfigurationResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/SupplierFormDraft'
+                - type: object
+                  required: [publishedRevisionId]
+                  properties:
+                    publishedRevisionId: { type: string, nullable: true }
     TenantSupportRole:
       type: object
       required:

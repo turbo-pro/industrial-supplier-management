@@ -3317,6 +3317,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supplier-form-configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSupplierFormConfiguration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supplier-form-configuration/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveSupplierFormDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supplier-form-configuration/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publishSupplierForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/suppliers": {
         parameters: {
             query?: never;
@@ -4560,6 +4608,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SupplierFormField: {
+            code: string;
+            label: string;
+            required: boolean;
+        };
+        SupplierFormPublish: {
+            version: number;
+        };
+        SupplierFormDraft: components["schemas"]["SupplierFormPublish"] & {
+            fields: components["schemas"]["SupplierFormField"][];
+        };
+        SupplierFormConfigurationResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: components["schemas"]["SupplierFormDraft"] & {
+                publishedRevisionId: string | null;
+            };
+        };
         TenantSupportRole: {
             id: string;
             name: string;
@@ -15070,6 +15134,86 @@ export interface operations {
             400: components["responses"]["ApiFailure"];
             403: components["responses"]["ApiFailure"];
             404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    getSupplierFormConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Supplier form configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormConfigurationResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    saveSupplierFormDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique request key retained for 24 hours; retries must use the same request body. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierFormDraft"];
+            };
+        };
+        responses: {
+            /** @description Supplier form configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormConfigurationResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    publishSupplierForm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique request key retained for 24 hours; retries must use the same request body. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierFormPublish"];
+            };
+        };
+        responses: {
+            /** @description Supplier form configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormConfigurationResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };
     };
