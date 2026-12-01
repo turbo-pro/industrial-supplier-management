@@ -60,4 +60,9 @@ interface SupplierFormMapper extends TenantScopedMapper {
             WHERE tenant_id=#{tenantId} AND id=#{id} AND version=#{version} AND deleted=0 AND status <> 'EXITED'
             """)
     int saveValues(long tenantId, long id, int version, String revisionId, String values, long actorId);
+    @Select("""
+            SELECT CAST(id AS CHAR) FROM sup_custom_form_revision WHERE tenant_id=#{tenantId}
+            ORDER BY published_at DESC,id DESC LIMIT 21 OFFSET #{offset}
+            """)
+    java.util.List<String> history(long tenantId, int offset);
 }

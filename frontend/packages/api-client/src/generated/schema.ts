@@ -3333,6 +3333,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supplier-form-configuration/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSupplierFormHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supplier-form-configuration/history/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSupplierFormRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supplier-form-configuration/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreSupplierFormRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supplier-form-configuration/draft": {
         parameters: {
             query?: never;
@@ -4677,6 +4725,22 @@ export interface components {
                 values: {
                     [key: string]: string;
                 };
+            };
+        };
+        RestoreSupplierFormRevision: {
+            revisionId: string;
+            version: number;
+        };
+        SupplierFormHistoryResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                revisionIds: string[];
+                hasNext: boolean;
+            };
+        };
+        SupplierFormRevisionResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                id: string;
+                fields: components["schemas"]["SupplierFormField"][];
             };
         };
         SupplierFormField: {
@@ -15227,6 +15291,83 @@ export interface operations {
                 };
             };
             403: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    listSupplierFormHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormHistoryResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+        };
+    };
+    getSupplierFormRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published fields */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormRevisionResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+        };
+    };
+    restoreSupplierFormRevision: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique request key retained for 24 hours; retries must use the same request body. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreSupplierFormRevision"];
+            };
+        };
+        responses: {
+            /** @description Restored configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormConfigurationResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };
     };

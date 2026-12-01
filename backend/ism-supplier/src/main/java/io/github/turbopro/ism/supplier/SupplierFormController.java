@@ -7,6 +7,7 @@ import io.github.turbopro.ism.common.infrastructure.authorization.RequiresPermis
 import io.github.turbopro.ism.common.infrastructure.web.ApiResponseFactory;
 import io.github.turbopro.ism.operation.IdempotencyService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
 import java.time.Duration;
 import java.util.function.Supplier;
 import org.springframework.web.bind.annotation.*;
@@ -45,6 +46,25 @@ public class SupplierFormController {
     ApiResponse<SupplierFormService.Configuration> publish(@RequestHeader("Idempotency-Key") String key,
                                                            @Valid @RequestBody SupplierFormService.Publish command) {
         return responses.success(once("SUPPLIER_FORM_PUBLISH", key, command, () -> service.publish(command)));
+    }
+
+    @GetMapping("/history")
+    @RequiresPermission("system:setting:manage")
+    ApiResponse<SupplierFormService.History> history(@RequestParam(defaultValue = "0") @Min(0) @Max(1000) int page) {
+        return responses.success(service.history(page));
+    }
+
+    @GetMapping("/history/{id}")
+    @RequiresPermission("system:setting:manage")
+    ApiResponse<SupplierFormService.Revision> revision(@PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") String id) {
+        return responses.success(service.revision(id));
+    }
+
+    @PostMapping("/restore")
+    @RequiresPermission("system:setting:manage")
+    ApiResponse<SupplierFormService.Configuration> restore(@RequestHeader("Idempotency-Key") String key,
+                                                           @Valid @RequestBody SupplierFormService.Restore command) {
+        return responses.success(once("SUPPLIER_FORM_RESTORE", key, command, () -> service.restore(command)));
     }
 
     private SupplierFormService.Configuration once(String operation, String key, Object command,

@@ -17,14 +17,59 @@ const dirty = computed(() => JSON.stringify(fields.value) !== JSON.stringify(sav
 const copy = (rows: Field[]) => rows.map(row => ({ ...row }));
 let attempt: { payload: string; key: string } | undefined;
 
-async function run(action: 'load' | 'save' | 'publish') {
+const historyOpen = ref(false);
+const historyIds = ref<string[]>([]);
+const historyPage = ref(0);
+const hasNext = ref(false);
+const historical = ref<{ id: string; fields: Field[] }>();
+const historyBusy = ref(false);
+const historyError = ref('');
+
+async function openHistory(page = 0) {
+  historyOpen.value = true;
+  historyBusy.value = true;
+  historyError.value = '';
+  historyIds.value = [];
+  historical.value = undefined;
+  try {
+    const result = await session.client.GET('/supplier-form-configuration/history', { params: { query: { page } } });
+    if (result.error || !result.data?.data) throw new Error(result.error?.error.message ?? '发布历史读取失败');
+    historyIds.value = result.data.data.revisionIds;
+    hasNext.value = result.data.data.hasNext;
+    historyPage.value = page;
+  } catch (e) {
+    historyError.value = e instanceof Error ? e.message : '发布历史读取失败';
+    hasNext.value = false;
+  } finally {
+    historyBusy.value = false;
+  }
+}
+
+async function inspect(id: string) {
+  historyBusy.value = true;
+  historical.value = undefined;
+  error.value = '';
+  historyError.value = '';
+  try {
+    const result = await session.client.GET('/supplier-form-configuration/history/{id}', { params: { path: { id } } });
+    if (result.error || !result.data?.data) throw new Error(result.error?.error.message ?? '版本读取失败');
+    historical.value = result.data.data;
+  } catch (e) {
+    historyError.value = e instanceof Error ? e.message : '版本读取失败';
+  } finally {
+    historyBusy.value = false;
+  }
+}
+
+async function run(action: 'load' | 'save' | 'publish' | 'restore') {
   if (busy.value || (action !== 'load' && version.value === undefined)) return;
   busy.value = true;
   error.value = '';
   notice.value = '';
   try {
     const draft = { version: version.value ?? 0, fields: fields.value };
-    const body = action === 'publish' ? { version: draft.version } : draft;
+    const restore = { version: draft.version, revisionId: historical.value?.id ?? '' };
+    const body = action === 'restore' ? restore : action === 'publish' ? { version: draft.version } : draft;
     const payload = JSON.stringify([action, body]);
     if (action !== 'load' && attempt?.payload !== payload) {
       attempt = { payload, key: crypto.randomUUID() };
@@ -32,6 +77,7 @@ async function run(action: 'load' | 'save' | 'publish') {
     const params = { header: { 'Idempotency-Key': attempt?.key ?? '' } };
     const result = action === 'load' ? await session.client.GET('/supplier-form-configuration')
       : action === 'save' ? await session.client.PUT('/supplier-form-configuration/draft', { params, body: draft })
+      : action === 'restore' ? await session.client.POST('/supplier-form-configuration/restore', { params, body: restore })
       : await session.client.POST('/supplier-form-configuration/publish', { params, body: { version: draft.version } });
     if (result.error || !result.data?.data) {
       error.value = result.error?.error.message ?? '读取配置结果失败，请重试。';
@@ -46,6 +92,10 @@ async function run(action: 'load' | 'save' | 'publish') {
     attempt = undefined;
     if (action === 'save') notice.value = '草稿已保存。';
     if (action === 'publish') notice.value = '字段版本已发布。';
+    if (action === 'restore') {
+      historyOpen.value = false;
+      notice.value = '历史版本已恢复为当前发布版本。';
+    }
   } catch {
     error.value = '请求结果未确认，请重试。';
   } finally {
@@ -78,12 +128,37 @@ onMounted(() => run('load'));
         </el-card>
       </el-form>
       <div class="actions">
+        <el-button :disabled="busy" @click="openHistory()">发布历史</el-button>
         <el-button :disabled="busy || fields.length >= 30" @click="fields.push({ code: '', label: '', required: false })">新增文本字段</el-button>
         <el-button :disabled="busy || !dirty" @click="run('save')">保存草稿</el-button>
         <el-button type="primary" :disabled="busy || dirty" @click="preview = true">预览并发布</el-button>
       </div>
       <p v-if="dirty">保存修改后可以预览并发布。</p>
     </template>
+    <el-dialog v-model="historyOpen" append-to-body title="发布历史" width="min(560px, calc(100vw - 32px))"
+      :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
+      <p v-if="historyBusy" role="status">正在读取版本…</p>
+      <el-alert v-if="historyError || error" :title="historyError || error" type="error" :closable="false" />
+      <p v-if="!historyBusy && !historyError && !historyIds.length">暂无已发布版本。</p>
+      <ul v-else>
+        <li v-for="id in historyIds" :key="id">
+          <el-button link :disabled="historyBusy || busy" @click="inspect(id)">查看版本 {{ id }}</el-button>
+          <span v-if="id === revision">当前发布</span>
+        </li>
+      </ul>
+      <div class="actions">
+        <el-button :disabled="historyBusy || busy || historyPage === 0" @click="openHistory(historyPage - 1)">上一页</el-button>
+        <el-button :disabled="historyBusy || busy || !hasNext" @click="openHistory(historyPage + 1)">下一页</el-button>
+      </div>
+      <section v-if="historical" aria-label="历史版本字段">
+        <h3>版本 {{ historical.id }}</h3>
+        <p v-if="!historical.fields.length">此版本没有扩展字段。</p>
+        <ul v-else><li v-for="field in historical.fields" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
+        <p>恢复后，新建供应商采用此版本。已保存档案继续使用各自版本。</p>
+        <p v-if="dirty">请先保存草稿，再恢复发布版本。</p>
+        <el-button type="primary" :disabled="dirty || historical.id === revision" :loading="busy" @click="run('restore')">确认恢复此版本</el-button>
+      </section>
+    </el-dialog>
     <el-dialog v-model="preview" append-to-body title="预览供应商档案字段" width="min(520px, calc(100vw - 32px))"
       :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
       <p v-if="!saved.length">此版本没有扩展字段。</p>

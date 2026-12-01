@@ -21,7 +21,14 @@ test('saves a supplier field and previews it before publishing', async ({ page }
       draft.version = 2;
       draft.publishedRevisionId = '123';
     }
-    const data = path.includes('/supplier-form-configuration') ? draft
+    if (path.endsWith('/supplier-form-configuration/restore')) {
+      expect(route.request().postDataJSON()).toEqual({ version: 2, revisionId: '122' });
+      draft.version = 3;
+      draft.publishedRevisionId = '122';
+    }
+    const data = path.endsWith('/history') ? { revisionIds: ['123', '122'], hasNext: false }
+      : path.endsWith('/history/122') ? { id: '122', fields: [{ code: 'ext_old', label: '历史字段', required: true }] }
+      : path.includes('/supplier-form-configuration') ? draft
       : path.endsWith('/organizations/current') ? { id: '1', code: 'HQ', name: '总部', type: 'HEADQUARTERS' } : [];
     await route.fulfill({ json: { success: true, data } });
   });
@@ -39,4 +46,12 @@ test('saves a supplier field and previews it before publishing', async ({ page }
   await expect(page.getByText('字段版本已发布。')).toBeVisible();
   await expect(page.getByText('当前发布版本：123')).toBeVisible();
   await page.screenshot({ path: '../../../output/supplier-custom-fields/configuration.png' });
+  await page.getByRole('button', { name: '发布历史' }).click();
+  await page.getByRole('button', { name: '查看版本 122' }).click();
+  await expect(page.getByRole('dialog', { name: '发布历史' })).toContainText('历史字段（必填）');
+  expect(draft.publishedRevisionId).toBe('123');
+  await page.screenshot({ path: '../../../output/supplier-custom-fields/history.png' });
+  await page.getByRole('button', { name: '确认恢复此版本' }).click();
+  await expect(page.getByText('历史版本已恢复为当前发布版本。')).toBeVisible();
+  await expect(page.getByText('当前发布版本：122')).toBeVisible();
 });

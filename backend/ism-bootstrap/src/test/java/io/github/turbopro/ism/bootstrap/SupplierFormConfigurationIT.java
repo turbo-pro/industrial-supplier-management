@@ -62,7 +62,26 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
                 Integer.class, tenant.tenant())).isOne();
         ok(request("POST", route + "/publish", admin, "publish-empty", Map.of("version", 3)));
         assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(saved);
+        var history = ok(request("GET", route + "/history?page=0", admin, null, null));
+        assertThat(history.path("revisionIds").size()).isEqualTo(2);
+        assertThat(ok(request("GET", route + "/history/" + revision, admin, null, null))
+                .path("fields").get(0).path("code").asText()).isEqualTo("ext_region");
+        var restore = Map.of("version", 4, "revisionId", revision);
+        var restored = ok(request("POST", route + "/restore", admin, "restore-old", restore));
+        assertThat(restored.path("version").asInt()).isEqualTo(5);
+        assertThat(restored.path("publishedRevisionId").asText()).isEqualTo(revision);
+        assertThat(restored.path("fields").isEmpty()).isTrue();
+        assertThat(ok(request("POST", route + "/restore", admin, "restore-old", restore))).isEqualTo(restored);
+        assertThat(request("POST", route + "/restore", admin, "stale-restore", restore)
+                .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ok(request("GET", "/api/suppliers/creation-fields", admin, null, null))
+                .path("revisionId").asText()).isEqualTo(revision);
+        assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(saved);
         String other = tenantLogin(fixture(), "pref-admin");
         assertThat(ok(request("GET", route, other, null, null)).path("version").asInt()).isZero();
+        assertThat(request("GET", route + "/history/" + revision, other, null, null)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(request("POST", route + "/restore", other, "foreign-restore",
+                Map.of("version", 0, "revisionId", revision)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 }

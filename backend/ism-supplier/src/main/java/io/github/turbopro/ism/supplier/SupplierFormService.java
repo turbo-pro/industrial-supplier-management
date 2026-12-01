@@ -104,6 +104,35 @@ public class SupplierFormService {
         return get();
     }
 
+    public record Revision(String id, List<Field> fields) {}
+    public record History(List<String> revisionIds, boolean hasNext) {}
+    public record Restore(@Min(0) int version,
+                          @NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}") String revisionId) {}
+
+    public History history(int page) {
+        var ids = mapper.history(TenantContext.require().tenantId(), page * 20);
+        return new History(ids.stream().limit(20).toList(), ids.size() > 20);
+    }
+
+    public Revision revision(String id) {
+        return new Revision(id, definition(TenantContext.require().tenantId(), id));
+    }
+
+    @Transactional
+    public Configuration restore(Restore command) {
+        var actor = TenantContext.require();
+        var current = lock(actor.tenantId(), command.version());
+        if (mapper.revision(actor.tenantId(), command.revisionId()) == null) {
+            throw new ApiException(CommonErrorCode.NOT_FOUND);
+        }
+        if (!command.revisionId().equals(current.publishedRevisionId())) {
+            mapper.publish(actor.tenantId(), Long.parseLong(command.revisionId()));
+            append("SUPPLIER_FORM_RESTORE", actor.tenantId(),
+                    Map.of("revisionId", command.revisionId(), "version", command.version() + 1));
+        }
+        return get();
+    }
+
     @Transactional(readOnly = true)
     public RecordFields fields(long supplierId) {
         var supplier = suppliers.get(supplierId);
@@ -143,7 +172,9 @@ public class SupplierFormService {
 
     private List<Field> definition(long tenantId, String revision) {
         try {
-            return json.readValue(mapper.revision(tenantId, revision), new TypeReference<>() {});
+            String value = mapper.revision(tenantId, revision);
+            if (value == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
+            return json.readValue(value, new TypeReference<>() {});
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Invalid supplier field definition", e);
         }
