@@ -43,3 +43,7 @@ V101 增加租户草稿和当前发布指针、历史版本表，以及供应商
 ## 发布历史与恢复
 
 字段与表单页面可分页查看历史发布版本、检查字段定义并确认恢复。恢复只切换当前发布指针，保留已保存草稿、历史档案和版本定义。配置版本避免并发覆盖，幂等键避免重复执行，审计记录恢复动作。真实 HTTP 与隔离 MySQL 验证历史查询、恢复、重复恢复、旧版本冲突、跨租户隔离及历史档案值保留，1/1。接口契约 13/13，管理端构建及模拟 Chrome 1/1。证据见 output/supplier-custom-fields/history-http.log、history-ui.log 和 history.png。无迁移，回滚应用保留配置及历史。独立字段权限与真实浏览器跨页面联验待完成。
+
+## 2026-12-01 真实页面联验
+
+执行 `node scripts/verify-reminder-e2e.mjs --supplier-form`，真实 Chrome、管理端、Spring Boot 与隔离 MySQL 1/1 通过。用具有配置与建档权限的同一租户管理员保存并发布必填字段，从新建弹窗填写并提交，再从台账打开详情核对值。最终数据库确认档案关联同租户发布版本，字段值持久化，发布与写入审计各一次。证据见 output/playwright/supplier-form-e2e-1796114220134/database-assertions.txt，截图见 output/playwright/supplier-form/published-value.png。首轮脚本定位到隐藏复选框输入，改为点击可见标签后通过。仅新增验收脚本和夹具，回滚验收提交即可。独立字段权限和分角色浏览器验收仍待推进。
