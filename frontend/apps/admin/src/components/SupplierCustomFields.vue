@@ -13,6 +13,8 @@ const editing = ref(false);
 const busy = ref(false);
 const error = ref('');
 const notice = ref('');
+const conflict = ref(false);
+const latest = ref<Snapshot>();
 let sequence = 0;
 
 async function load() {
@@ -20,6 +22,8 @@ async function load() {
   const id = props.supplierId;
   busy.value = true;
   snapshot.value = undefined;
+  latest.value = undefined;
+  conflict.value = false;
   error.value = '';
   try {
     const result = await session.client.GET('/suppliers/{id}/custom-fields', { params: { path: { id } } });
@@ -40,9 +44,52 @@ function edit() {
   error.value = '';
 }
 
+async function reviewLatest() {
+  if (busy.value) return;
+  const request = ++sequence;
+  busy.value = true;
+  error.value = '';
+  try {
+    const result = await session.client.GET('/suppliers/{id}/custom-fields', {
+      params: { path: { id: props.supplierId } },
+    });
+    if (request !== sequence) return;
+    if (!result.data?.data) {
+      error.value = result.error?.error.message ?? '最新字段读取失败';
+      return;
+    }
+    latest.value = result.data.data;
+  } catch {
+    if (request === sequence) error.value = '最新字段读取失败，请重试';
+  } finally {
+    if (request === sequence) busy.value = false;
+  }
+}
+
+function keepEdits() {
+  const previous = snapshot.value;
+  const current = latest.value;
+  if (!previous || !current?.canEdit || current.revisionId !== previous.revisionId) return;
+  const merged = { ...current.values };
+  for (const field of previous.fields) {
+    if (values.value[field.code] !== previous.values[field.code]) merged[field.code] = values.value[field.code] ?? '';
+  }
+  values.value = merged;
+  snapshot.value = current;
+  latest.value = undefined;
+  conflict.value = false;
+  error.value = '';
+}
+
+function cancelEdit() {
+  editing.value = false;
+  values.value = {};
+  void load();
+}
+
 async function save() {
   const current = snapshot.value;
-  if (busy.value || !current?.revisionId) return;
+  if (busy.value || conflict.value || !current?.revisionId) return;
   const request = ++sequence;
   const id = props.supplierId;
   busy.value = true;
@@ -54,7 +101,13 @@ async function save() {
     });
     if (request !== sequence) return;
     if (result.error || !result.data?.data) {
-      error.value = result.error?.error.message ?? '保存失败，请重试';
+      conflict.value = result.response.status === 409;
+      if (result.response.status === 403) {
+        cancelEdit();
+        return;
+      }
+      error.value = conflict.value ? '档案已被更新。请核对最新值，当前输入已保留。'
+        : result.error?.error.message ?? '保存失败，请重试';
       return;
     }
     snapshot.value = result.data.data;
@@ -62,7 +115,10 @@ async function save() {
     notice.value = '扩展字段已保存';
     emit('saved', snapshot.value.version);
   } catch {
-    if (request === sequence) error.value = '保存结果未确认，请刷新核对';
+    if (request === sequence) {
+      conflict.value = true;
+      error.value = '保存结果未确认，请核对最新值。';
+    }
   } finally {
     if (request === sequence) busy.value = false;
   }
@@ -92,8 +148,20 @@ watch(() => props.version, version => {
         <el-form-item v-for="field in snapshot.fields" :key="field.code" :label="field.label" :required="field.required">
           <el-input v-model="values[field.code]" :aria-label="field.label" maxlength="500" />
         </el-form-item>
-        <el-button :disabled="busy" @click="editing = false; error = ''">取消</el-button>
-        <el-button type="primary" native-type="submit" :loading="busy">保存扩展字段</el-button>
+        <template v-if="conflict">
+          <el-button :loading="busy" @click="reviewLatest">查看最新值</el-button>
+          <section v-if="latest" class="field-conflict-review" aria-label="最新字段值">
+            <h4>最新字段值</h4>
+            <dl><template v-for="field in latest.fields" :key="field.code">
+              <dt>{{ field.label }}</dt><dd>{{ latest.values[field.code] || '未填写' }}</dd>
+            </template></dl>
+            <el-button v-if="latest.canEdit && latest.revisionId === snapshot.revisionId"
+              @click="keepEdits">保留我的修改</el-button>
+            <p v-else>字段版本或编辑权限已变化，请取消后重新打开。</p>
+          </section>
+        </template>
+        <el-button :disabled="busy" @click="cancelEdit">取消</el-button>
+        <el-button type="primary" native-type="submit" :disabled="conflict" :loading="busy">保存扩展字段</el-button>
       </el-form>
       <template v-else>
         <dl v-if="snapshot.fields.length">
@@ -110,4 +178,6 @@ watch(() => props.version, version => {
 <style scoped>
 .supplier-custom-fields { margin-block: 20px; overflow-wrap: anywhere; }
 dd { margin: 4px 0 12px; }
+.field-conflict-review { margin-block: 12px; padding: 12px; border: 1px solid var(--el-border-color); }
+.field-conflict-review h4 { margin-top: 0; }
 </style>

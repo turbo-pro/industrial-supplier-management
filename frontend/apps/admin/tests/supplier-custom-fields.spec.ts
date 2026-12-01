@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-for (const canEdit of [true, false]) {
-test(`supplier detail respects canEdit=${canEdit}`, async ({ page }) => {
+for (const [canEdit, conflict] of [[true, false], [false, false], [true, true]]) {
+test(`supplier detail respects canEdit=${canEdit}, conflict=${conflict}`, async ({ page }) => {
   const supplier = { id: '51', organizationId: '1', code: 'SUP-51', name: '样例供应商',
     type: 'MANUFACTURER', status: 'ACTIVE', riskLevel: 'LOW', version: 0, contacts: [] };
   const fields = { revisionId: '71', version: 0, canEdit,
-    fields: [{ code: 'ext_region', label: '服务区域', required: true }], values: {} as Record<string, string> };
+    fields: [{ code: 'ext_region', label: '服务区域', required: true }, { code: 'ext_note', label: '运输备注', required: false }], values: {} as Record<string, string> };
   await page.addInitScript(() => {
     sessionStorage.setItem('ism.admin.accessToken', 'test-token');
     sessionStorage.setItem('ism.admin.actorId', '1');
@@ -20,9 +20,15 @@ test(`supplier detail respects canEdit=${canEdit}`, async ({ page }) => {
     if (path === '/api/qualifications') data = { items: [], total: 0 };
     if (path.endsWith('/custom-fields')) {
       if (route.request().method() === 'PUT') {
-        expect(route.request().postDataJSON()).toEqual({ revisionId: '71', version: 0, values: { ext_region: '华东' } });
-        fields.values = { ext_region: '华东' };
-        fields.version = supplier.version = 1;
+        if (conflict && fields.version === 0) {
+          fields.version = supplier.version = 1;
+          fields.values = { ext_region: '华北', ext_note: '同事补充' };
+          return route.fulfill({ status: 409, json: { success: false, error: { message: '版本冲突' } } });
+        }
+        const expected = conflict ? { ext_region: '华东', ext_note: '同事补充' } : { ext_region: '华东' };
+        expect(route.request().postDataJSON()).toEqual({ revisionId: '71', version: conflict ? 1 : 0, values: expected });
+        fields.values = expected as Record<string, string>;
+        fields.version = supplier.version = conflict ? 2 : 1;
       }
       data = fields;
     }
@@ -39,7 +45,19 @@ test(`supplier detail respects canEdit=${canEdit}`, async ({ page }) => {
   await section.getByRole('button', { name: '编辑扩展字段' }).click();
   await section.getByRole('textbox', { name: '服务区域' }).fill('华东');
   await section.getByRole('button', { name: '保存扩展字段' }).click();
-  await expect(section.getByRole('status')).toHaveText('扩展字段已保存');
+  if (conflict) {
+    await expect(section.getByRole('alert')).toContainText('当前输入已保留');
+    await expect(section.getByRole('textbox', { name: '服务区域' })).toHaveValue('华东');
+    await expect(section.getByRole('button', { name: '保存扩展字段' })).toBeDisabled();
+    await section.getByRole('button', { name: '查看最新值' }).click();
+    await expect(section.getByRole('region', { name: '最新字段值' })).toContainText('华北');
+    await section.screenshot({ path: '../../../output/supplier-custom-fields/conflict.png' });
+    await section.getByRole('button', { name: '保留我的修改' }).click();
+    await expect(section.getByRole('textbox', { name: '运输备注' })).toHaveValue('同事补充');
+    await section.getByRole('button', { name: '保存扩展字段' }).click();
+  } else {
+    await expect(section.getByRole('status')).toHaveText('扩展字段已保存');
+  }
   await expect(section.getByText('华东', { exact: true })).toBeVisible();
   await section.screenshot({ path: '../../../output/supplier-custom-fields/record.png' });
 });

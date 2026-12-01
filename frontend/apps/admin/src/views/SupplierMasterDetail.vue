@@ -30,6 +30,11 @@ async function load(){if(!props.supplierId)return;const id=props.supplierId;
 }
 watch([()=>props.modelValue,()=>props.supplierId],([open])=>{if(open){editing.value=false;categoryEditing.value=false;form.value=null;void load();}else{detail.value=null;form.value=null;categoryIds.value=[];}},{immediate:true});
 async function saveCategories(){const d=detail.value;if(!d)return;if(categoryIds.value.length>20){ElMessage.warning('最多关联 20 个采购品类');return;}categoryBusy.value=true;try{const {data,error}=await session.client.PUT('/suppliers/{id}/purchase-categories',{params:{path:{id:d.id}},body:{categoryIds:categoryIds.value,version:categoryVersion.value}});if(error||!data?.data){ElMessage.error(error?.error.message??'采购品类保存失败');await load();return;}categoryVersion.value=data.data.version;categoryEditing.value=false;await load();emit('changed');ElMessage.success('采购品类已保存');}finally{categoryBusy.value=false;}}
+function onCustomFieldsSaved(version: number) {
+  if (detail.value && detail.value.version + 1 === version) detail.value.version = version;
+  else void load();
+  emit('changed');
+}
 function beginEdit(){const d=detail.value;if(!d||d.status==='EXITED')return;
   form.value={code:d.code,name:d.name,shortName:d.shortName,unifiedSocialCreditCode:d.unifiedSocialCreditCode,type:d.type,industry:d.industry,countryCode:d.countryCode??'CN',province:d.province,city:d.city,address:d.address,legalRepresentative:d.legalRepresentative,registeredCapital:d.registeredCapital,currency:d.currency,establishedDate:d.establishedDate,website:d.website,riskLevel:d.riskLevel,remark:d.remark,organizationId:d.organizationId,
     contacts:(d.contacts??[]).map(c=>({name:c.name,position:c.position,mobile:c.mobile,telephone:c.telephone,email:c.email,primary:c.primary,sortOrder:c.sortOrder})),version:d.version};editing.value=true;
@@ -72,7 +77,7 @@ async function changeStatus(status:'ACTIVE'|'SUSPENDED'){const d=detail.value;if
         <h3>联系人</h3><el-table :data="detail.contacts??[]" size="small"><el-table-column prop="name" label="姓名" min-width="100"/><el-table-column prop="position" label="职务" min-width="100"/><el-table-column prop="mobile" label="手机" min-width="130"/><el-table-column prop="telephone" label="电话" min-width="130"/><el-table-column prop="email" label="邮箱" min-width="180"/><el-table-column label="主要" width="70"><template #default="{row}">{{row.primary?'是':'否'}}</template></el-table-column></el-table>
         <div v-if="detail.status!=='EXITED'" style="margin-top:16px"><el-button type="primary" @click="beginEdit">编辑档案</el-button><el-button v-if="detail.status==='ACTIVE'" type="warning" :loading="busy" @click="changeStatus('SUSPENDED')">停用</el-button><el-button v-if="detail.status==='DRAFT'||detail.status==='SUSPENDED'" type="success" :loading="busy" @click="changeStatus('ACTIVE')">启用</el-button></div>
         <SupplierCustomFields v-if="modelValue" :supplier-id="detail.id" :version="detail.version"
-          :editable="detail.status !== 'EXITED'" @saved="detail.version = $event; emit('changed')" />
+          :editable="detail.status !== 'EXITED'" @saved="onCustomFieldsSaved" />
         <SupplierPortalInvitations :key="detail.id" :supplier-id="detail.id" :supplier-status="detail.status" @changed="load();emit('changed')" />
       </template>
       <template v-else-if="form">
