@@ -4,14 +4,15 @@ import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
 type Organization = components['schemas']['OrganizationNode'];
+type Site = Organization & { parentPath: string };
 const session = useSessionStore();
-const sites = ref<Organization[]>([]);
+const sites = ref<Site[]>([]);
 const keyword = ref('');
 const status = ref<Organization['status']>();
 const visibleSites = computed(() => {
   const term = keyword.value.trim().toLowerCase();
   return sites.value.filter(site => (!status.value || site.status === status.value)
-    && (!term || site.name.toLowerCase().includes(term) || site.code.toLowerCase().includes(term)));
+    && (!term || site.name.toLowerCase().includes(term) || site.code.toLowerCase().includes(term) || site.parentPath.toLowerCase().includes(term)));
 });
 
 function resetFilters() {
@@ -24,14 +25,14 @@ const saving = ref(false);
 const error = ref('');
 const notice = ref('');
 const dialog = ref(false);
-const selected = ref<Organization>();
+const selected = ref<Site>();
 let generation = 0;
 let attemptKey = '';
 
-function collectSites(nodes: Organization[]): Organization[] {
+function collectSites(nodes: Organization[], ancestors: string[] = []): Site[] {
   return nodes.flatMap(node => [
-    ...(node.type === 'SITE' ? [node] : []),
-    ...collectSites(node.children),
+    ...(node.type === 'SITE' ? [{ ...node, parentPath: ancestors.join(' / ') }] : []),
+    ...collectSites(node.children, [...ancestors, node.name]),
   ]);
 }
 
@@ -60,7 +61,7 @@ async function load() {
   }
 }
 
-function confirm(site: Organization) {
+function confirm(site: Site) {
   selected.value = site;
   attemptKey = crypto.randomUUID();
   error.value = '';
@@ -112,8 +113,8 @@ watch(() => session.accessToken, () => {
     <p v-if="notice" role="status">{{ notice }}</p>
     <el-alert v-if="error && !dialog" :title="error" type="error" :closable="false" />
     <el-form label-position="top" class="site-filters" @submit.prevent>
-      <el-form-item label="场站名称或编码">
-        <el-input v-model="keyword" aria-label="场站名称或编码" clearable maxlength="100" />
+      <el-form-item label="场站名称、编码或归属组织">
+        <el-input v-model="keyword" aria-label="场站名称、编码或归属组织" clearable maxlength="100" />
       </el-form-item>
       <el-form-item label="场站状态">
         <el-select v-model="status" aria-label="筛选场站状态" placeholder="全部状态" clearable>
@@ -128,6 +129,9 @@ watch(() => session.accessToken, () => {
       :empty-text="error ? '读取失败' : sites.length ? '没有符合条件的场站' : '暂无场站'">
       <el-table-column prop="name" label="场站名称" min-width="160" />
       <el-table-column prop="code" label="场站编码" min-width="120" />
+      <el-table-column prop="parentPath" label="归属组织" min-width="180" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.parentPath || '根级场站' }}</template>
+      </el-table-column>
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{ row.status === 'ACTIVE' ? '有效' : '已停用' }}</el-tag>
@@ -145,6 +149,7 @@ watch(() => session.accessToken, () => {
     </el-table>
     <el-dialog v-model="dialog" append-to-body title="确认停用场站" width="min(480px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+      <p>场站编码：{{ selected?.code }} · 归属组织：{{ selected?.parentPath || '根级场站' }}</p>
       <p>停用「{{ selected?.name }}」后，该场站将从可选场站中移除。已有项目仍可按权限在组织项目总览中查看。</p>
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <template #footer>

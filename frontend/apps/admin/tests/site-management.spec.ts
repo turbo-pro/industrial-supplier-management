@@ -16,7 +16,9 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
       data = { systemName: '工业供应商管理系统', logoUrl: '', faviconUrl: '', footerText: '' };
     }
     if (url.pathname === '/api/organizations/tree') {
-      data = [{ id: '11', code: 'A', name: '一号场站', type: 'SITE', status: disabled ? 'DISABLED' : 'ACTIVE', version: 3, children: [] }];
+      data = [{ id: '1', code: 'HQ', name: '总部', type: 'HEADQUARTERS', status: 'ACTIVE', version: 0,
+        children: [{ id: '11', code: 'A', name: '一号场站', type: 'SITE',
+          status: disabled ? 'DISABLED' : 'ACTIVE', version: 3, children: [] }] }];
     }
     if (url.pathname === '/api/projects/access-mode') {
       data = { siteContextRequired: true, legacyWritesAllowed: false, canEnterSiteWorkspace: true,
@@ -37,6 +39,7 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   });
   await page.goto('/system/sites');
   await page.getByRole('button', { name: '停用场站 一号场站' }).click();
+  await expect(page.getByRole('dialog', { name: '确认停用场站' })).toContainText('场站编码：A · 归属组织：总部');
   await page.getByRole('button', { name: '取消', exact: true }).click();
   expect(disabled).toBe(false);
   await page.getByRole('button', { name: '停用场站 一号场站' }).click();
@@ -45,16 +48,16 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await expect(page.getByRole('cell', { name: '已停用' })).toBeVisible();
   await expect(page.getByRole('button', { name: '停用场站 一号场站' })).toHaveCount(0);
   await page.screenshot({ path: '../../../output/site-management/page.png' });
-  await page.getByRole('textbox', { name: '场站名称或编码' }).fill('不存在');
+  await page.getByRole('textbox', { name: '场站名称、编码或归属组织' }).fill('不存在');
   await expect(page.getByText('没有符合条件的场站')).toBeVisible();
-  await page.getByRole('textbox', { name: '场站名称或编码' }).fill('a');
+  await page.getByRole('textbox', { name: '场站名称、编码或归属组织' }).fill('总部');
   await page.getByRole('combobox', { name: '筛选场站状态' }).press('ArrowDown');
   await page.getByRole('option', { name: '已停用', exact: true }).click();
   await expect(page.getByRole('cell', { name: '一号场站', exact: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: '显示 1 / 1 个场站' })).toBeVisible();
   await page.screenshot({ path: '../../../output/site-management/filter.png' });
   await page.getByRole('button', { name: '重置筛选' }).click();
-  await expect(page.getByRole('textbox', { name: '场站名称或编码' })).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: '场站名称、编码或归属组织' })).toHaveValue('');
   await page.getByRole('link', { name: '查看场站 一号场站 的历史项目' }).click();
   await expect(page.getByRole('heading', { name: '组织项目总览', exact: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: '当前筛选' })).toContainText('一号场站');
