@@ -25,6 +25,7 @@ const saving = ref(false);
 const error = ref('');
 const notice = ref('');
 const dialog = ref(false);
+const needsRefresh = ref(false);
 const selected = ref<Site>();
 const activeChildren = computed(() => selected.value?.children.filter(child => child.status === 'ACTIVE') ?? []);
 let generation = 0;
@@ -64,6 +65,7 @@ async function load() {
 
 function confirm(site: Site) {
   selected.value = site;
+  needsRefresh.value = false;
   attemptKey = crypto.randomUUID();
   error.value = '';
   notice.value = '';
@@ -71,7 +73,7 @@ function confirm(site: Site) {
 }
 
 async function disable() {
-  if (!selected.value || saving.value || activeChildren.value.length) return;
+  if (!selected.value?.parentPath || saving.value || needsRefresh.value || activeChildren.value.length) return;
   const site = selected.value;
   const request = generation;
   saving.value = true;
@@ -82,6 +84,7 @@ async function disable() {
     });
     if (request !== generation) return;
     if (result.error) {
+      needsRefresh.value = result.response.status === 409;
       error.value = result.error.error.message;
       return;
     }
@@ -93,6 +96,12 @@ async function disable() {
   } finally {
     saving.value = false;
   }
+}
+
+function refreshAfterConflict() {
+  dialog.value = false;
+  selected.value = undefined;
+  void load();
 }
 
 watch(() => session.accessToken, () => {
@@ -140,8 +149,9 @@ watch(() => session.accessToken, () => {
       </el-table-column>
       <el-table-column label="操作" width="150">
         <template #default="{ row }">
-          <el-button v-if="row.status === 'ACTIVE'" type="danger" link :disabled="saving"
+          <el-button v-if="row.status === 'ACTIVE' && row.parentPath" type="danger" link :disabled="saving"
             :aria-label="`停用场站 ${row.name}`" @click="confirm(row)">停用</el-button>
+          <span v-else-if="row.status === 'ACTIVE'">根级场站不可停用</span>
           <router-link v-else-if="showProjectHistory"
             :to="{ path: '/projects/ledger', query: { view: 'organization', organizationId: row.id } }"
             :aria-label="`查看场站 ${row.name} 的历史项目`">查看历史项目</router-link>
@@ -162,7 +172,8 @@ watch(() => session.accessToken, () => {
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <template #footer>
         <el-button :disabled="saving" @click="dialog = false; error = ''">取消</el-button>
-        <el-button type="danger" :loading="saving" :disabled="activeChildren.length > 0" @click="disable">确认停用</el-button>
+        <el-button v-if="needsRefresh" type="primary" @click="refreshAfterConflict">刷新场站并重新确认</el-button>
+        <el-button v-else type="danger" :loading="saving" :disabled="activeChildren.length > 0" @click="disable">确认停用</el-button>
       </template>
     </el-dialog>
   </section>

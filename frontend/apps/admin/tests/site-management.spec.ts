@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 test('场站停用 requires confirmation and refreshes the row', async ({ page }) => {
   let disabled = false;
+  let version = 3;
+  let previousKey: string | undefined;
   let hasActiveChild = true;
   await page.addInitScript(() => {
     sessionStorage.setItem('ism.admin.accessToken', 'test-token');
@@ -19,7 +21,7 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
     if (url.pathname === '/api/organizations/tree') {
       data = [{ id: '1', code: 'HQ', name: '总部', type: 'HEADQUARTERS', status: 'ACTIVE', version: 0,
         children: [{ id: '11', code: 'A', name: '一号场站', type: 'SITE',
-          status: disabled ? 'DISABLED' : 'ACTIVE', version: 3, children: hasActiveChild ? [{
+          status: disabled ? 'DISABLED' : 'ACTIVE', version, children: hasActiveChild ? [{
             id: '12', code: 'SHOP', name: '装配车间', type: 'DEPARTMENT', status: 'ACTIVE', version: 0, children: [],
           }] : [] }] }];
     }
@@ -33,8 +35,15 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
     }
     if (url.pathname === '/api/organizations/11') {
       expect(route.request().method()).toBe('DELETE');
-      expect(url.searchParams.get('version')).toBe('3');
-      expect(route.request().headers()['idempotency-key']).toBeTruthy();
+      expect(url.searchParams.get('version')).toBe(String(version));
+      const key = route.request().headers()['idempotency-key'];
+      expect(key).toBeTruthy();
+      if (version === 3) {
+        previousKey = key;
+        version = 4;
+        return route.fulfill({ status: 409, json: { success: false, error: { message: '该场站已被更新' } } });
+      }
+      expect(key).not.toBe(previousKey);
       disabled = true;
       data = null;
     }
@@ -54,6 +63,12 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   expect(disabled).toBe(false);
   await page.getByRole('button', { name: '停用场站 一号场站' }).click();
   await page.getByRole('button', { name: '确认停用', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '该场站已被更新' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '确认停用', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '刷新场站并重新确认' }).click();
+  await page.getByRole('button', { name: '停用场站 一号场站' }).click();
+  await page.getByRole('button', { name: '确认停用', exact: true }).click();
+
   await expect(page.getByRole('status').filter({ hasText: '已停用场站' })).toBeVisible();
   await expect(page.getByRole('cell', { name: '已停用' })).toBeVisible();
   await expect(page.getByRole('button', { name: '停用场站 一号场站' })).toHaveCount(0);
