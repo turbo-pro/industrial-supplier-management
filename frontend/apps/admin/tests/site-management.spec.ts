@@ -18,6 +18,14 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
     if (url.pathname === '/api/organizations/tree') {
       data = [{ id: '11', code: 'A', name: '一号场站', type: 'SITE', status: disabled ? 'DISABLED' : 'ACTIVE', version: 3, children: [] }];
     }
+    if (url.pathname === '/api/projects/access-mode') {
+      data = { siteContextRequired: true, legacyWritesAllowed: false, canEnterSiteWorkspace: true,
+        canViewOrganizationProjects: true, canViewOrganizationProjectDetails: false };
+    }
+    if (url.pathname === '/api/projects') {
+      expect(url.searchParams.get('organizationId')).toBe('11');
+      data = { items: [], total: 0, page: 0, size: 20 };
+    }
     if (url.pathname === '/api/organizations/11') {
       expect(route.request().method()).toBe('DELETE');
       expect(url.searchParams.get('version')).toBe('3');
@@ -37,4 +45,9 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await expect(page.getByRole('cell', { name: '已停用' })).toBeVisible();
   await expect(page.getByRole('button', { name: '停用场站 一号场站' })).toHaveCount(0);
   await page.screenshot({ path: '../../../output/site-management/page.png' });
+  await page.getByRole('link', { name: '查看场站 一号场站 的历史项目' }).click();
+  await expect(page.getByRole('heading', { name: '组织项目总览', exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '当前筛选' })).toContainText('一号场站');
+  await expect(page.getByText('没有符合条件的项目')).toBeVisible();
+  await page.screenshot({ path: '../../../output/project-organization/history-entry.png' });
 });

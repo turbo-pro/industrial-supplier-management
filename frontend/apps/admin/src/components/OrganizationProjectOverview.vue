@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
-const props=defineProps<{canViewDetails:boolean}>(),session=useSessionStore();
+const props=defineProps<{canViewDetails:boolean; initialOrganizationId?:string}>(),session=useSessionStore();
 const rows=ref<components['schemas']['ProjectSummary'][]>([]),detail=ref<components['schemas']['Project']>(),total=ref(0),busy=ref(false),error=ref('');
 type Organization = components['schemas']['OrganizationNode'];
 function flatten(nodes: Organization[]): Organization[] {
@@ -12,7 +12,7 @@ const organizations = computed(() => flatten(session.organizations));
 type ProjectStatus = components['schemas']['ProjectStatus'];
 const filters = reactive({
   keyword: '',
-  organizationId: undefined as string | undefined,
+  organizationId: props.initialOrganizationId,
   status: undefined as ProjectStatus | undefined,
 });
 const applied = reactive({ ...filters, page: 0 });

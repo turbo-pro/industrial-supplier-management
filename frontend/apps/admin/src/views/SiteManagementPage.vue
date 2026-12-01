@@ -6,6 +6,7 @@ import { useSessionStore } from '../stores/session';
 type Organization = components['schemas']['OrganizationNode'];
 const session = useSessionStore();
 const sites = ref<Organization[]>([]);
+const showProjectHistory = ref(false);
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
@@ -25,13 +26,21 @@ function collectSites(nodes: Organization[]): Organization[] {
 async function load() {
   const request = ++generation;
   sites.value = [];
+  showProjectHistory.value = false;
   error.value = '';
   loading.value = true;
   try {
-    const result = await session.client.GET('/organizations/tree');
+    const [result, projectAccess] = await Promise.all([
+      session.client.GET('/organizations/tree'),
+      session.client.GET('/projects/access-mode').catch(() => undefined),
+    ]);
     if (request !== generation) return;
     if (!result.response.ok) error.value = '场站列表读取失败，请核对访问权限后重试。';
-    else sites.value = collectSites(result.data?.data ?? []);
+    else {
+      sites.value = collectSites(result.data?.data ?? []);
+      const access = projectAccess?.data?.data;
+      showProjectHistory.value = !!(access?.siteContextRequired && access.canViewOrganizationProjects);
+    }
   } catch {
     if (request === generation) error.value = '场站列表读取失败，请重试。';
   } finally {
@@ -97,10 +106,13 @@ watch(() => session.accessToken, () => {
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{ row.status === 'ACTIVE' ? '有效' : '已停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="110">
+      <el-table-column label="操作" width="150">
         <template #default="{ row }">
           <el-button v-if="row.status === 'ACTIVE'" type="danger" link :disabled="saving"
             :aria-label="`停用场站 ${row.name}`" @click="confirm(row)">停用</el-button>
+          <router-link v-else-if="showProjectHistory"
+            :to="{ path: '/projects/ledger', query: { view: 'organization', organizationId: row.id } }"
+            :aria-label="`查看场站 ${row.name} 的历史项目`">查看历史项目</router-link>
         </template>
       </el-table-column>
     </el-table>

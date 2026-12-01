@@ -83,3 +83,12 @@ test('filters organization history by a disabled site', async ({ page }) => {
  expect(state.queriedStatus).toBeNull();
  await expect(page.getByRole('textbox', { name: '组织项目关键词' })).toHaveValue('');
 });
+
+test('history deep link cannot grant organization overview access', async ({ page }) => {
+ const state = { overview: false, queriedOrganization: undefined as string | null | undefined };
+ await mock(page, state);
+ await page.goto('/projects/ledger?view=organization&organizationId=101');
+ await expect(page.getByRole('heading', { name: '场站项目工作区' })).toBeVisible();
+ await expect(page.getByRole('heading', { name: '组织项目总览' })).toHaveCount(0);
+ expect(state.queriedOrganization).toBeUndefined();
+});
