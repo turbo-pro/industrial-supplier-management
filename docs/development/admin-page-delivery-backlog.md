@@ -53,3 +53,5 @@
 第 01 项新增场站。管理端场站管理提供总部或子公司选择、编码和名称校验、幂等提交及列表回显。沿用组织创建接口和组织管理权限。模拟 Chrome 验证空表单拒绝、编码规范化和回显，管理端构建通过。真实 Chrome 与隔离 MySQL 确认新增场站归属总部、状态有效、创建审计一条。证据见 output/playwright/site-project-e2e-1796137646758/database-assertions.txt。回退页面和测试即可，保留通过既有接口新增的组织。
 
 第 01 项场站编辑。有效场站可编辑名称和排序，沿用组织更新接口的权限、版本和幂等校验。模拟 Chrome 验证当前值、更新请求和列表回显，构建通过。真实 Chrome 与隔离 MySQL 确认新名称、排序、版本及原归属。证据见 output/playwright/site-project-e2e-1796137862838/database-assertions.txt。无迁移，回退页面和验收提交即可。
+
+第 01 项场站编辑冲突恢复。遇到 409 后保留输入并暂停保存，读取最新名称、排序和版本。用户确认保留修改时，只合并本次已变更字段，再基于最新版本提交。模拟 Chrome 1/1 验证保留名称、采用他人更新的排序和版本，以及保存回显；管理端构建通过。证据见 output/site-management/edit-conflict-ui.log 和 edit-conflict-build.log。无迁移，回退前端提交即可。

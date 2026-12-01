@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('场站停用 requires confirmation and refreshes the row', async ({ page }) => {
   let created = false;
-  const newSite = { id: '13', code: 'SITE-02', name: '二号场站', type: 'SITE', status: 'ACTIVE', version: 0, children: [] };
+  const newSite = { id: '13', code: 'SITE-02', name: '二号场站', type: 'SITE', status: 'ACTIVE', version: 0, sortOrder: 0, children: [] };
   let disabled = false;
   let version = 3;
   let previousKey: string | undefined;
@@ -42,10 +42,16 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
       data = newSite;
     }
     if (url.pathname === '/api/organizations/13' && route.request().method() === 'PUT') {
-      expect(route.request().postDataJSON()).toEqual({ name: '二号场站新名称', sortOrder: 5, version: 0 });
+      if (newSite.version === 0) {
+        expect(route.request().postDataJSON()).toEqual({ name: '二号场站新名称', sortOrder: 0, version: 0 });
+        newSite.version = 1;
+        newSite.sortOrder = 5;
+        return route.fulfill({ status: 409, json: { success: false, error: { message: '旧版本' } } });
+      }
+      expect(route.request().postDataJSON()).toEqual({ name: '二号场站新名称', sortOrder: 5, version: 1 });
       expect(route.request().headers()['idempotency-key']).toBeTruthy();
       newSite.name = '二号场站新名称';
-      newSite.version = 1;
+      newSite.version = 2;
       data = newSite;
     }
     if (url.pathname === '/api/organizations/11') {
@@ -119,7 +125,13 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   const edit = page.getByRole('dialog', { name: '编辑场站', exact: true });
   await expect(edit.getByRole('textbox', { name: '编辑场站名称' })).toHaveValue('二号场站');
   await edit.getByRole('textbox', { name: '编辑场站名称' }).fill('二号场站新名称');
-  await edit.getByRole('spinbutton', { name: '场站排序' }).fill('5');
+  await edit.getByRole('button', { name: '保存场站', exact: true }).click();
+  await expect(edit.getByRole('alert')).toContainText('当前输入已保留');
+  await edit.getByRole('button', { name: '查看最新场站信息' }).click();
+  await expect(edit.getByText('最新名称：二号场站 · 排序：5')).toBeVisible();
+  await edit.getByRole('button', { name: '保留我的修改' }).click();
+  await expect(edit.getByRole('textbox', { name: '编辑场站名称' })).toHaveValue('二号场站新名称');
+  await expect(edit.getByRole('spinbutton', { name: '场站排序' })).toHaveValue('5');
   await edit.screenshot({ path: '../../../output/site-management/edit.png' });
   await edit.getByRole('button', { name: '保存场站', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'SITE-02' })).toContainText('二号场站新名称');

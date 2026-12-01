@@ -36,6 +36,8 @@ const createOpen = ref(false);
 const creating = ref(false);
 const createError = ref('');
 const editTarget = ref<Site>();
+const editConflict = ref(false);
+const latestSite = ref<Site>();
 const draft = reactive({ parentId: '', code: '', name: '', sortOrder: 0 });
 let createAttempt: { fingerprint: string; key: string } | undefined;
 
@@ -51,6 +53,8 @@ function openCreate() {
   editTarget.value = undefined;
   Object.assign(draft, { parentId: parents.value.length === 1 ? parents.value[0].id : '', code: '', name: '', sortOrder: 0 });
   createError.value = '';
+  editConflict.value = false;
+  latestSite.value = undefined;
   createAttempt = undefined;
   createOpen.value = true;
 }
@@ -59,12 +63,14 @@ function openEdit(site: Site) {
   editTarget.value = site;
   Object.assign(draft, { code: site.code, name: site.name, sortOrder: site.sortOrder });
   createError.value = '';
+  editConflict.value = false;
+  latestSite.value = undefined;
   createAttempt = undefined;
   createOpen.value = true;
 }
 
 async function saveSite() {
-  if (creating.value) return;
+  if (creating.value || editConflict.value) return;
   const target = editTarget.value;
   const body = { parentId: draft.parentId, code: draft.code.trim().toUpperCase(), name: draft.name.trim(),
     type: 'SITE' as const, sortOrder: 0 };
@@ -89,7 +95,9 @@ async function saveSite() {
       : await session.client.POST('/organizations', { params: { header }, body });
     if (request !== generation) return;
     if (result.error || !result.data?.data) {
-      createError.value = result.error?.error.message ?? '未收到新增结果，请重试。';
+      editConflict.value = !!target && result.response.status === 409;
+      createError.value = editConflict.value ? '场站已被更新。请核对最新信息，当前输入已保留。'
+        : result.error?.error.message ?? '未收到保存结果，请重试。';
       return;
     }
     createOpen.value = false;
@@ -97,10 +105,37 @@ async function saveSite() {
     notice.value = `已${target ? '更新' : '新增'}场站「${result.data.data.name}」。`;
     await load();
   } catch {
-    if (request === generation) createError.value = '未收到新增结果，请重试。';
+    if (request === generation) createError.value = '未收到保存结果，请重试。';
   } finally {
     creating.value = false;
   }
+}
+
+async function reviewLatestSite() {
+  const target = editTarget.value;
+  if (!target || loading.value) return;
+  latestSite.value = undefined;
+  await load();
+  if (!createOpen.value || editTarget.value?.id !== target.id) return;
+  if (error.value) {
+    createError.value = error.value;
+    return;
+  }
+  latestSite.value = sites.value.find(site => site.id === target.id && site.status === 'ACTIVE');
+  if (!latestSite.value) createError.value = '该场站已停用或不可访问，请关闭编辑。';
+}
+
+function keepSiteEdits() {
+  const previous = editTarget.value;
+  const latest = latestSite.value;
+  if (!previous || !latest) return;
+  if (draft.name.trim() === previous.name) draft.name = latest.name;
+  if (draft.sortOrder === previous.sortOrder) draft.sortOrder = latest.sortOrder;
+  editTarget.value = latest;
+  latestSite.value = undefined;
+  editConflict.value = false;
+  createError.value = '';
+  createAttempt = undefined;
 }
 
 function collectSites(nodes: Organization[], ancestors: string[] = []): Site[] {
@@ -255,8 +290,15 @@ watch(() => session.accessToken, () => {
         <el-form-item v-if="editTarget" label="排序">
           <el-input-number v-model="draft.sortOrder" aria-label="场站排序" :min="0" :max="2147483647" :precision="0" />
         </el-form-item>
+        <template v-if="editConflict">
+          <el-button :loading="loading" @click="reviewLatestSite">查看最新场站信息</el-button>
+          <div v-if="latestSite">
+            <p>最新名称：{{ latestSite.name }} · 排序：{{ latestSite.sortOrder }}</p>
+            <el-button :disabled="loading" @click="keepSiteEdits">保留我的修改</el-button>
+          </div>
+        </template>
         <el-button :disabled="creating" @click="createOpen = false">取消</el-button>
-        <el-button type="primary" native-type="submit" :loading="creating">保存场站</el-button>
+        <el-button type="primary" native-type="submit" :disabled="editConflict" :loading="creating">保存场站</el-button>
       </el-form>
     </el-dialog>
     <el-dialog v-model="dialog" append-to-body title="确认停用场站" width="min(480px, calc(100vw - 32px))"
