@@ -4719,6 +4719,7 @@ export interface components {
         };
         SupplierRecordFieldsResponse: components["schemas"]["SuccessEnvelope"] & {
             data: {
+                canEdit: boolean;
                 revisionId: string | null;
                 version: number;
                 fields: components["schemas"]["SupplierFormField"][];

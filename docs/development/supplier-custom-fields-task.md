@@ -47,3 +47,7 @@ V101 增加租户草稿和当前发布指针、历史版本表，以及供应商
 ## 2026-12-01 真实页面联验
 
 执行 `node scripts/verify-reminder-e2e.mjs --supplier-form`，真实 Chrome、管理端、Spring Boot 与隔离 MySQL 1/1 通过。用具有配置与建档权限的同一租户管理员保存并发布必填字段，从新建弹窗填写并提交，再从台账打开详情核对值。最终数据库确认档案关联同租户发布版本，字段值持久化，发布与写入审计各一次。证据见 output/playwright/supplier-form-e2e-1796114220134/database-assertions.txt，截图见 output/playwright/supplier-form/published-value.png。首轮脚本定位到隐藏复选框输入，改为点击可见标签后通过。仅新增验收脚本和夹具，回滚验收提交即可。独立字段权限和分角色浏览器验收仍待推进。
+
+## 档案详情权限反馈
+
+扩展字段区显示字段版本。服务端按当前供应商更新权限及档案状态返回 canEdit，页面据此显示编辑入口。只读账号真实 HTTP 可查看受权档案字段，提交修改返回 403。Chrome 模拟接口覆盖可编辑、只读及建档 3/3，隔离 MySQL HTTP 1/1，契约 13/13，管理端构建通过。证据在 output/supplier-custom-fields/rights-*。无迁移。单字段权限配置仍待实现。

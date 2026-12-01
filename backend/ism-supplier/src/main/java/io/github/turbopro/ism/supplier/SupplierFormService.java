@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.turbopro.ism.common.api.error.ApiException;
 import io.github.turbopro.ism.common.api.error.CommonErrorCode;
 import io.github.turbopro.ism.common.infrastructure.tenant.TenantContext;
+import io.github.turbopro.ism.common.infrastructure.authorization.AuthorizationContext;
 import io.github.turbopro.ism.operation.AuditService;
 import io.github.turbopro.ism.operation.OperationIdGenerator;
 import jakarta.validation.Valid;
@@ -24,7 +25,7 @@ public class SupplierFormService {
     public record Publish(@Min(0) int version) {}
     public record Configuration(int version, List<Field> fields, String publishedRevisionId) {}
 
-    public record RecordFields(String revisionId, int version, List<Field> fields, Map<String, String> values) {}
+    public record RecordFields(String revisionId, int version, List<Field> fields, Map<String, String> values, boolean canEdit) {}
     public record SaveValues(@NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}") String revisionId,
                              @Min(0) int version, @NotNull @Size(max = 30) Map<String, @NotNull @Size(max = 500) String> values) {}
 
@@ -35,7 +36,7 @@ public class SupplierFormService {
         long tenantId = TenantContext.require().tenantId();
         var config = mapper.find(tenantId);
         String revision = config == null ? null : config.publishedRevisionId();
-        return new RecordFields(revision, 0, revision == null ? List.of() : definition(tenantId, revision), Map.of());
+        return new RecordFields(revision, 0, revision == null ? List.of() : definition(tenantId, revision), Map.of(), false);
     }
 
     @Transactional
@@ -136,14 +137,14 @@ public class SupplierFormService {
     @Transactional(readOnly = true)
     public RecordFields fields(long supplierId) {
         var supplier = suppliers.get(supplierId);
-        return fields(supplierId, supplier.version(), false);
+        return fields(supplierId, supplier.version(), false, canEdit(supplier));
     }
 
     @Transactional
     public RecordFields saveValues(long supplierId, SaveValues command) {
         var actor = TenantContext.require();
         var supplier = suppliers.get(supplierId);
-        var current = fields(supplierId, supplier.version(), true);
+        var current = fields(supplierId, supplier.version(), true, canEdit(supplier));
         if (current.version() != command.version() || !command.revisionId().equals(current.revisionId())) {
             throw new ApiException(CommonErrorCode.CONFLICT, "档案或字段版本已更新，请重新打开详情");
         }
@@ -154,7 +155,7 @@ public class SupplierFormService {
         }
         audit.append(new AuditService.AuditCommand("SUPPLIER_CUSTOM_FIELDS_UPDATE", "SUPPLIER", supplierId,
                 null, Map.of(), Map.of("revisionId", command.revisionId()), null, null));
-        return new RecordFields(current.revisionId(), current.version() + 1, current.fields(), command.values());
+        return new RecordFields(current.revisionId(), current.version() + 1, current.fields(), command.values(), current.canEdit());
     }
 
     private void validateValues(List<Field> definition, Map<String, String> values) {
@@ -180,7 +181,12 @@ public class SupplierFormService {
         }
     }
 
-    private RecordFields fields(long supplierId, int version, boolean lockCurrent) {
+    private boolean canEdit(SupplierModels.SupplierView supplier) {
+        return supplier.status() != SupplierModels.Status.EXITED
+                && AuthorizationContext.require().hasAction("supplier:master:update");
+    }
+
+    private RecordFields fields(long supplierId, int version, boolean lockCurrent, boolean canEdit) {
         long tenantId = TenantContext.require().tenantId();
         var stored = mapper.supplierFields(tenantId, supplierId);
         if (stored == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
@@ -189,12 +195,12 @@ public class SupplierFormService {
             var config = lockCurrent ? mapper.lock(tenantId) : mapper.find(tenantId);
             revision = config == null ? null : config.publishedRevisionId();
         }
-        if (revision == null) return new RecordFields(null, version, List.of(), Map.of());
+        if (revision == null) return new RecordFields(null, version, List.of(), Map.of(), false);
         try {
             List<Field> definition = definition(tenantId, revision);
             Map<String, String> values = stored.fieldValues() == null ? Map.of()
                     : json.readValue(stored.fieldValues(), new TypeReference<>() {});
-            return new RecordFields(revision, version, definition, values);
+            return new RecordFields(revision, version, definition, values, canEdit && !definition.isEmpty());
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Invalid supplier field snapshot", e);
         }

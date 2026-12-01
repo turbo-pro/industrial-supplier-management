@@ -86,6 +86,7 @@ watch(() => props.version, version => {
     <p v-if="notice" role="status">{{ notice }}</p>
     <el-button v-if="error && !snapshot" :disabled="busy" @click="load">重试读取</el-button>
     <template v-if="snapshot">
+      <p v-if="snapshot.revisionId">字段版本：{{ snapshot.revisionId }}</p>
       <p v-if="!snapshot.fields.length">暂无已发布的扩展字段</p>
       <el-form v-else-if="editing" label-position="top" :disabled="busy" @submit.prevent="save">
         <el-form-item v-for="field in snapshot.fields" :key="field.code" :label="field.label" :required="field.required">
@@ -100,7 +101,7 @@ watch(() => props.version, version => {
             <dt>{{ field.label }}</dt><dd>{{ snapshot.values[field.code] || '未填写' }}</dd>
           </template>
         </dl>
-        <el-button v-if="editable && snapshot.fields.length" @click="edit">编辑扩展字段</el-button>
+        <el-button v-if="editable && snapshot.canEdit && snapshot.fields.length" @click="edit">编辑扩展字段</el-button>
       </template>
     </template>
   </section>

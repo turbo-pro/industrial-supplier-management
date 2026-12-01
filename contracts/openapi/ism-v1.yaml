@@ -4768,8 +4768,9 @@ components:
           properties:
             data:
               type: object
-              required: [revisionId, version, fields, values]
+              required: [revisionId, version, fields, values, canEdit]
               properties:
+                canEdit: { type: boolean }
                 revisionId: { type: string, nullable: true }
                 version: { type: integer }
                 fields: { type: array, items: { $ref: '#/components/schemas/SupplierFormField' } }

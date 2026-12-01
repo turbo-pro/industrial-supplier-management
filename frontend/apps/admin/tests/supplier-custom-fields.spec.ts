@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-test('edits published fields in supplier detail', async ({ page }) => {
+for (const canEdit of [true, false]) {
+test(`supplier detail respects canEdit=${canEdit}`, async ({ page }) => {
   const supplier = { id: '51', organizationId: '1', code: 'SUP-51', name: '样例供应商',
     type: 'MANUFACTURER', status: 'ACTIVE', riskLevel: 'LOW', version: 0, contacts: [] };
-  const fields = { revisionId: '71', version: 0,
+  const fields = { revisionId: '71', version: 0, canEdit,
     fields: [{ code: 'ext_region', label: '服务区域', required: true }], values: {} as Record<string, string> };
   await page.addInitScript(() => {
     sessionStorage.setItem('ism.admin.accessToken', 'test-token');
@@ -29,6 +30,12 @@ test('edits published fields in supplier detail', async ({ page }) => {
   });
   await page.goto('/suppliers/master?supplierId=51');
   const section = page.getByRole('region', { name: '供应商扩展字段' });
+  await expect(section.getByText('字段版本：71')).toBeVisible();
+  if (!canEdit) {
+    await expect(section.getByText('服务区域')).toBeVisible();
+    await expect(section.getByRole('button', { name: '编辑扩展字段' })).toHaveCount(0);
+    return;
+  }
   await section.getByRole('button', { name: '编辑扩展字段' }).click();
   await section.getByRole('textbox', { name: '服务区域' }).fill('华东');
   await section.getByRole('button', { name: '保存扩展字段' }).click();
@@ -36,6 +43,8 @@ test('edits published fields in supplier detail', async ({ page }) => {
   await expect(section.getByText('华东', { exact: true })).toBeVisible();
   await section.screenshot({ path: '../../../output/supplier-custom-fields/record.png' });
 });
+
+}
 
 test('creates the supplier and its required field from the same dialog', async ({ page }) => {
   let created = false;
