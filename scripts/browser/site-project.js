@@ -44,6 +44,13 @@ async page => {
  await management.screenshot({path:'output/playwright/site-project/disabled-site-history.png',fullPage:true});
  await management.getByRole('link',{name:'返回场站管理',exact:true}).click();
  await management.getByRole('heading',{name:'场站管理',exact:true}).waitFor();
+ await management.getByRole('button',{name:'新增场站',exact:true}).click();
+ const creation=management.getByRole('dialog',{name:'新增场站',exact:true});
+ await creation.getByRole('textbox',{name:'新增场站编码'}).fill('BROWSER-SITE-NEW');
+ await creation.getByRole('textbox',{name:'新增场站名称'}).fill('浏览器新场站');
+ await creation.getByRole('button',{name:'保存场站',exact:true}).click();
+ await management.getByRole('cell',{name:'BROWSER-SITE-NEW',exact:true}).waitFor();
+ await management.screenshot({path:'output/playwright/site-project/site-created.png',fullPage:true});
  await management.close();
 
 }

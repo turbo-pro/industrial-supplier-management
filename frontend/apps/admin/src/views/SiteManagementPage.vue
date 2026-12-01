@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
@@ -31,6 +31,61 @@ const activeChildren = computed(() => selected.value?.children.filter(child => c
 let generation = 0;
 let attemptKey = '';
 
+const parents = ref<{ id: string; label: string }[]>([]);
+const createOpen = ref(false);
+const creating = ref(false);
+const createError = ref('');
+const draft = reactive({ parentId: '', code: '', name: '' });
+let createAttempt: { fingerprint: string; key: string } | undefined;
+
+function collectParents(nodes: Organization[], path: string[] = []): { id: string; label: string }[] {
+  return nodes.flatMap(node => {
+    if (node.status !== 'ACTIVE' || !['HEADQUARTERS', 'SUBSIDIARY'].includes(node.type)) return [];
+    const names = [...path, node.name];
+    return [{ id: node.id, label: names.join(' / ') }, ...collectParents(node.children, names)];
+  });
+}
+
+function openCreate() {
+  Object.assign(draft, { parentId: parents.value.length === 1 ? parents.value[0].id : '', code: '', name: '' });
+  createError.value = '';
+  createAttempt = undefined;
+  createOpen.value = true;
+}
+
+async function createSite() {
+  if (creating.value) return;
+  const body = { parentId: draft.parentId, code: draft.code.trim().toUpperCase(), name: draft.name.trim(),
+    type: 'SITE' as const, sortOrder: 0 };
+  if (!parents.value.some(parent => parent.id === body.parentId) || !body.name || !/^[A-Z][A-Z0-9_-]{1,63}$/.test(body.code)) {
+    createError.value = '请选择归属组织，填写场站名称及有效编码。';
+    return;
+  }
+  const fingerprint = JSON.stringify(body);
+  if (createAttempt?.fingerprint !== fingerprint) createAttempt = { fingerprint, key: crypto.randomUUID() };
+  const request = generation;
+  creating.value = true;
+  createError.value = '';
+  try {
+    const result = await session.client.POST('/organizations', {
+      params: { header: { 'Idempotency-Key': createAttempt.key } }, body,
+    });
+    if (request !== generation) return;
+    if (result.error || !result.data?.data) {
+      createError.value = result.error?.error.message ?? '未收到新增结果，请重试。';
+      return;
+    }
+    createOpen.value = false;
+    resetFilters();
+    notice.value = `已新增场站「${result.data.data.name}」。`;
+    await load();
+  } catch {
+    if (request === generation) createError.value = '未收到新增结果，请重试。';
+  } finally {
+    creating.value = false;
+  }
+}
+
 function collectSites(nodes: Organization[], ancestors: string[] = []): Site[] {
   return nodes.flatMap(node => [
     ...(node.type === 'SITE' ? [{ ...node, parentPath: ancestors.join(' / ') }] : []),
@@ -41,6 +96,7 @@ function collectSites(nodes: Organization[], ancestors: string[] = []): Site[] {
 async function load() {
   const request = ++generation;
   sites.value = [];
+  parents.value = [];
   showProjectHistory.value = false;
   error.value = '';
   loading.value = true;
@@ -52,7 +108,9 @@ async function load() {
     if (request !== generation) return;
     if (!result.response.ok) error.value = '场站列表读取失败，请核对访问权限后重试。';
     else {
-      sites.value = collectSites(result.data?.data ?? []);
+      const tree = result.data?.data ?? [];
+      sites.value = collectSites(tree);
+      parents.value = collectParents(tree);
       const access = projectAccess?.data?.data;
       showProjectHistory.value = !!(access?.siteContextRequired && access.canViewOrganizationProjects);
     }
@@ -105,6 +163,7 @@ function refreshAfterConflict() {
 }
 
 watch(() => session.accessToken, () => {
+  createOpen.value = false;
   dialog.value = false;
   selected.value = undefined;
   notice.value = '';
@@ -117,6 +176,7 @@ watch(() => session.accessToken, () => {
   <section class="site-management">
     <h1>场站管理</h1>
     <div class="actions">
+      <el-button type="primary" v-if="parents.length" :disabled="loading || saving" @click="openCreate">新增场站</el-button>
       <el-button :loading="loading" :disabled="saving" @click="load">刷新场站</el-button>
       <router-link to="/projects/ledger">打开项目台账</router-link>
     </div>
@@ -158,6 +218,25 @@ watch(() => session.accessToken, () => {
         </template>
       </el-table-column>
     </el-table>
+    <el-dialog v-model="createOpen" append-to-body title="新增场站" width="min(480px, calc(100vw - 32px))"
+      :close-on-click-modal="false" :close-on-press-escape="!creating" :show-close="!creating">
+      <el-alert v-if="createError" :title="createError" type="error" :closable="false" />
+      <el-form label-position="top" :disabled="creating" @submit.prevent="createSite">
+        <el-form-item label="归属组织" required>
+          <el-select v-model="draft.parentId" aria-label="新增场站归属组织" placeholder="请选择总部或子公司" filterable>
+            <el-option v-for="parent in parents" :key="parent.id" :label="parent.label" :value="parent.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="场站编码" required>
+          <el-input v-model="draft.code" aria-label="新增场站编码" maxlength="64" placeholder="例如 SITE-02" />
+        </el-form-item>
+        <el-form-item label="场站名称" required>
+          <el-input v-model="draft.name" aria-label="新增场站名称" maxlength="200" />
+        </el-form-item>
+        <el-button :disabled="creating" @click="createOpen = false">取消</el-button>
+        <el-button type="primary" native-type="submit" :loading="creating">保存场站</el-button>
+      </el-form>
+    </el-dialog>
     <el-dialog v-model="dialog" append-to-body title="确认停用场站" width="min(480px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
       <p>场站编码：{{ selected?.code }} · 归属组织：{{ selected?.parentPath || '根级场站' }}</p>

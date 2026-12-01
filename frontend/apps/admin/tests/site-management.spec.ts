@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 test('场站停用 requires confirmation and refreshes the row', async ({ page }) => {
+  let created = false;
+  const newSite = { id: '13', code: 'SITE-02', name: '二号场站', type: 'SITE', status: 'ACTIVE', version: 0, children: [] };
   let disabled = false;
   let version = 3;
   let previousKey: string | undefined;
@@ -23,7 +25,7 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
         children: [{ id: '11', code: 'A', name: '一号场站', type: 'SITE',
           status: disabled ? 'DISABLED' : 'ACTIVE', version, children: hasActiveChild ? [{
             id: '12', code: 'SHOP', name: '装配车间', type: 'DEPARTMENT', status: 'ACTIVE', version: 0, children: [],
-          }] : [] }] }];
+          }] : [] }, ...(created ? [newSite] : [])] }];
     }
     if (url.pathname === '/api/projects/access-mode') {
       data = { siteContextRequired: true, legacyWritesAllowed: false, canEnterSiteWorkspace: true,
@@ -32,6 +34,12 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
     if (url.pathname === '/api/projects') {
       expect(url.searchParams.get('organizationId')).toBe('11');
       data = { items: [], total: 0, page: 0, size: 20 };
+    }
+    if (url.pathname === '/api/organizations' && route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ parentId: '1', name: '二号场站', code: 'SITE-02', type: 'SITE', sortOrder: 0 });
+      expect(route.request().headers()['idempotency-key']).toBeTruthy();
+      created = true;
+      data = newSite;
     }
     if (url.pathname === '/api/organizations/11') {
       expect(route.request().method()).toBe('DELETE');
@@ -91,4 +99,13 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await page.getByRole('link', { name: '返回场站管理', exact: true }).click();
   await expect(page.getByRole('heading', { name: '场站管理', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: '已停用' })).toBeVisible();
+  await page.getByRole('button', { name: '新增场站', exact: true }).click();
+  await page.getByRole('button', { name: '保存场站', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('填写场站名称及有效编码');
+  expect(created).toBe(false);
+  await page.getByRole('textbox', { name: '新增场站编码' }).fill('site-02');
+  await page.getByRole('textbox', { name: '新增场站名称' }).fill('二号场站');
+  await page.screenshot({ path: '../../../output/site-management/create.png' });
+  await page.getByRole('button', { name: '保存场站', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'SITE-02' })).toContainText('二号场站');
 });

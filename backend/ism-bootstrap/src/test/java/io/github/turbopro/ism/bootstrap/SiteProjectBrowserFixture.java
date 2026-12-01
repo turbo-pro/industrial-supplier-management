@@ -20,6 +20,14 @@ class SiteProjectBrowserFixture extends SiteProjectSupport {
         var row=jdbc.queryForMap("SELECT organization_id,project_name,status,version FROM prj_project WHERE tenant_id=? AND project_code='BROWSER-SITE'",f.tenant());assertThat(((Number)row.get("organization_id")).longValue()).isEqualTo(f.first());assertThat(row.get("project_name")).isEqualTo("浏览器检修更新");assertThat(row.get("status")).isEqualTo("ACTIVE");assertThat(((Number)row.get("version")).intValue()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT organization_id FROM prj_project WHERE tenant_id=? AND project_code='SECOND-HISTORY'",
                 Long.class,f.tenant())).isEqualTo(f.second());
+        assertThat(jdbc.queryForObject("""
+                SELECT parent_id FROM iam_organization
+                WHERE tenant_id=? AND organization_code='BROWSER-SITE-NEW'
+                  AND organization_type='SITE' AND status='ACTIVE'
+                """, Long.class, f.tenant())).isEqualTo(f.headquarters());
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action='ORGANIZATION_CREATE'
+                """, Integer.class, f.tenant())).isOne();
         assertThat(jdbc.queryForObject("SELECT status FROM iam_organization WHERE tenant_id=? AND id=?",
                 String.class,f.tenant(),f.second())).isEqualTo("DISABLED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND object_id=? AND action='ORGANIZATION_DISABLE'",
