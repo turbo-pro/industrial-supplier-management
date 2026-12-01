@@ -24,6 +24,7 @@ class SiteProjectBrowserFixture extends SiteProjectSupport {
                 SELECT parent_id FROM iam_organization
                 WHERE tenant_id=? AND organization_code='BROWSER-SITE-NEW'
                   AND organization_type='SITE' AND status='ACTIVE'
+                  AND organization_name='浏览器场站更新' AND sort_order=5 AND version=1
                 """, Long.class, f.tenant())).isEqualTo(f.headquarters());
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action='ORGANIZATION_CREATE'

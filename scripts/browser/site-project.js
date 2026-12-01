@@ -51,6 +51,13 @@ async page => {
  await creation.getByRole('button',{name:'保存场站',exact:true}).click();
  await management.getByRole('cell',{name:'BROWSER-SITE-NEW',exact:true}).waitFor();
  await management.screenshot({path:'output/playwright/site-project/site-created.png',fullPage:true});
+ await management.getByRole('button',{name:'编辑场站 浏览器新场站',exact:true}).click();
+ const editSite=management.getByRole('dialog',{name:'编辑场站',exact:true});
+ await editSite.getByRole('textbox',{name:'编辑场站名称'}).fill('浏览器场站更新');
+ await editSite.getByRole('spinbutton',{name:'场站排序'}).fill('5');
+ await editSite.getByRole('button',{name:'保存场站',exact:true}).click();
+ await management.getByRole('row').filter({hasText:'BROWSER-SITE-NEW'}).getByText('浏览器场站更新',{exact:true}).waitFor();
+ await management.screenshot({path:'output/playwright/site-project/site-edited.png',fullPage:true});
  await management.close();
 
 }

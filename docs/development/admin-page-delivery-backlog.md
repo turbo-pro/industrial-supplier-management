@@ -51,3 +51,5 @@
 第 01 项停用冲突恢复。根级场站显示服务端已有的停用限制。停用接口返回 409 后，弹窗提示刷新并要求基于最新版本重新确认；网络结果未确认时继续复用原幂等键。模拟 Chrome 1/1 验证 409、刷新、再次确认时新版本与新幂等键，管理端构建通过。证据见 output/site-management/disable-conflict-ui.log 和 disable-conflict-build.log。无迁移，回退前端提交即可。
 
 第 01 项新增场站。管理端场站管理提供总部或子公司选择、编码和名称校验、幂等提交及列表回显。沿用组织创建接口和组织管理权限。模拟 Chrome 验证空表单拒绝、编码规范化和回显，管理端构建通过。真实 Chrome 与隔离 MySQL 确认新增场站归属总部、状态有效、创建审计一条。证据见 output/playwright/site-project-e2e-1796137646758/database-assertions.txt。回退页面和测试即可，保留通过既有接口新增的组织。
+
+第 01 项场站编辑。有效场站可编辑名称和排序，沿用组织更新接口的权限、版本和幂等校验。模拟 Chrome 验证当前值、更新请求和列表回显，构建通过。真实 Chrome 与隔离 MySQL 确认新名称、排序、版本及原归属。证据见 output/playwright/site-project-e2e-1796137862838/database-assertions.txt。无迁移，回退页面和验收提交即可。

@@ -35,7 +35,8 @@ const parents = ref<{ id: string; label: string }[]>([]);
 const createOpen = ref(false);
 const creating = ref(false);
 const createError = ref('');
-const draft = reactive({ parentId: '', code: '', name: '' });
+const editTarget = ref<Site>();
+const draft = reactive({ parentId: '', code: '', name: '', sortOrder: 0 });
 let createAttempt: { fingerprint: string; key: string } | undefined;
 
 function collectParents(nodes: Organization[], path: string[] = []): { id: string; label: string }[] {
@@ -47,29 +48,45 @@ function collectParents(nodes: Organization[], path: string[] = []): { id: strin
 }
 
 function openCreate() {
-  Object.assign(draft, { parentId: parents.value.length === 1 ? parents.value[0].id : '', code: '', name: '' });
+  editTarget.value = undefined;
+  Object.assign(draft, { parentId: parents.value.length === 1 ? parents.value[0].id : '', code: '', name: '', sortOrder: 0 });
   createError.value = '';
   createAttempt = undefined;
   createOpen.value = true;
 }
 
-async function createSite() {
+function openEdit(site: Site) {
+  editTarget.value = site;
+  Object.assign(draft, { code: site.code, name: site.name, sortOrder: site.sortOrder });
+  createError.value = '';
+  createAttempt = undefined;
+  createOpen.value = true;
+}
+
+async function saveSite() {
   if (creating.value) return;
+  const target = editTarget.value;
   const body = { parentId: draft.parentId, code: draft.code.trim().toUpperCase(), name: draft.name.trim(),
     type: 'SITE' as const, sortOrder: 0 };
-  if (!parents.value.some(parent => parent.id === body.parentId) || !body.name || !/^[A-Z][A-Z0-9_-]{1,63}$/.test(body.code)) {
+  if (target && (!body.name || !Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 2147483647)) {
+    createError.value = '请输入场站名称和非负整数排序值。';
+    return;
+  }
+  if (!target && (!parents.value.some(parent => parent.id === body.parentId) || !body.name || !/^[A-Z][A-Z0-9_-]{1,63}$/.test(body.code))) {
     createError.value = '请选择归属组织，填写场站名称及有效编码。';
     return;
   }
-  const fingerprint = JSON.stringify(body);
+  const update = target && { name: body.name, sortOrder: draft.sortOrder, version: target.version };
+  const fingerprint = JSON.stringify(update ?? body);
   if (createAttempt?.fingerprint !== fingerprint) createAttempt = { fingerprint, key: crypto.randomUUID() };
   const request = generation;
   creating.value = true;
   createError.value = '';
   try {
-    const result = await session.client.POST('/organizations', {
-      params: { header: { 'Idempotency-Key': createAttempt.key } }, body,
-    });
+    const header = { 'Idempotency-Key': createAttempt.key };
+    const result = target && update
+      ? await session.client.PUT('/organizations/{id}', { params: { path: { id: target.id }, header }, body: update })
+      : await session.client.POST('/organizations', { params: { header }, body });
     if (request !== generation) return;
     if (result.error || !result.data?.data) {
       createError.value = result.error?.error.message ?? '未收到新增结果，请重试。';
@@ -77,7 +94,7 @@ async function createSite() {
     }
     createOpen.value = false;
     resetFilters();
-    notice.value = `已新增场站「${result.data.data.name}」。`;
+    notice.value = `已${target ? '更新' : '新增'}场站「${result.data.data.name}」。`;
     await load();
   } catch {
     if (request === generation) createError.value = '未收到新增结果，请重试。';
@@ -207,8 +224,10 @@ watch(() => session.accessToken, () => {
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{ row.status === 'ACTIVE' ? '有效' : '已停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="150">
+      <el-table-column label="操作" width="180">
         <template #default="{ row }">
+          <el-button v-if="row.status === 'ACTIVE'" type="primary" link :disabled="saving"
+            :aria-label="`编辑场站 ${row.name}`" @click="openEdit(row)">编辑</el-button>
           <el-button v-if="row.status === 'ACTIVE' && row.parentPath" type="danger" link :disabled="saving"
             :aria-label="`停用场站 ${row.name}`" @click="confirm(row)">停用</el-button>
           <span v-else-if="row.status === 'ACTIVE'">根级场站不可停用</span>
@@ -218,20 +237,23 @@ watch(() => session.accessToken, () => {
         </template>
       </el-table-column>
     </el-table>
-    <el-dialog v-model="createOpen" append-to-body title="新增场站" width="min(480px, calc(100vw - 32px))"
+    <el-dialog v-model="createOpen" append-to-body :title="editTarget ? '编辑场站' : '新增场站'" width="min(480px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!creating" :show-close="!creating">
       <el-alert v-if="createError" :title="createError" type="error" :closable="false" />
-      <el-form label-position="top" :disabled="creating" @submit.prevent="createSite">
-        <el-form-item label="归属组织" required>
+      <el-form label-position="top" :disabled="creating" @submit.prevent="saveSite">
+        <el-form-item v-if="!editTarget" label="归属组织" required>
           <el-select v-model="draft.parentId" aria-label="新增场站归属组织" placeholder="请选择总部或子公司" filterable>
             <el-option v-for="parent in parents" :key="parent.id" :label="parent.label" :value="parent.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="场站编码" required>
+        <el-form-item v-if="!editTarget" label="场站编码" required>
           <el-input v-model="draft.code" aria-label="新增场站编码" maxlength="64" placeholder="例如 SITE-02" />
         </el-form-item>
         <el-form-item label="场站名称" required>
-          <el-input v-model="draft.name" aria-label="新增场站名称" maxlength="200" />
+          <el-input v-model="draft.name" :aria-label="editTarget ? '编辑场站名称' : '新增场站名称'" maxlength="200" />
+        </el-form-item>
+        <el-form-item v-if="editTarget" label="排序">
+          <el-input-number v-model="draft.sortOrder" aria-label="场站排序" :min="0" :max="2147483647" :precision="0" />
         </el-form-item>
         <el-button :disabled="creating" @click="createOpen = false">取消</el-button>
         <el-button type="primary" native-type="submit" :loading="creating">保存场站</el-button>

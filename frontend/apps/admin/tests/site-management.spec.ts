@@ -41,6 +41,13 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
       created = true;
       data = newSite;
     }
+    if (url.pathname === '/api/organizations/13' && route.request().method() === 'PUT') {
+      expect(route.request().postDataJSON()).toEqual({ name: '二号场站新名称', sortOrder: 5, version: 0 });
+      expect(route.request().headers()['idempotency-key']).toBeTruthy();
+      newSite.name = '二号场站新名称';
+      newSite.version = 1;
+      data = newSite;
+    }
     if (url.pathname === '/api/organizations/11') {
       expect(route.request().method()).toBe('DELETE');
       expect(url.searchParams.get('version')).toBe(String(version));
@@ -108,4 +115,12 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await page.screenshot({ path: '../../../output/site-management/create.png' });
   await page.getByRole('button', { name: '保存场站', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'SITE-02' })).toContainText('二号场站');
+  await page.getByRole('button', { name: '编辑场站 二号场站', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: '编辑场站', exact: true });
+  await expect(edit.getByRole('textbox', { name: '编辑场站名称' })).toHaveValue('二号场站');
+  await edit.getByRole('textbox', { name: '编辑场站名称' }).fill('二号场站新名称');
+  await edit.getByRole('spinbutton', { name: '场站排序' }).fill('5');
+  await edit.screenshot({ path: '../../../output/site-management/edit.png' });
+  await edit.getByRole('button', { name: '保存场站', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'SITE-02' })).toContainText('二号场站新名称');
 });
