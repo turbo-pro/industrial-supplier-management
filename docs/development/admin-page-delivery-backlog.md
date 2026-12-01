@@ -41,3 +41,5 @@
 第 01 / 03 项页面衔接。场站管理的已停用行向有组织项目总览权限的用户提供历史项目链接，进入总览时预选该组织并首次按其查询。路由参数只作为筛选条件，入口仍读取服务端项目访问策略。模拟 Chrome 9/9 验证停用后点击、过滤参数和无总览权限的直达链接，管理端构建通过。证据见 output/project-organization/history-entry-ui.log、history-entry-build.log 和 history-entry.png。此次前端增量无迁移，回滚提交即可。
 
 第 01 / 03 项真实联验通过。由场站管理停用第二工厂并打开历史入口，真实项目接口只返回第二工厂的测试历史项目。总览提供「返回场站管理」，隔离库确认项目归属和停用审计。模拟 Chrome 1/1、管理端构建通过。真实浏览器证据在 output/playwright/site-project-e2e-1796136778976/database-assertions.txt。无迁移，回退前端和验收提交即可。
+
+第 01 项场站列表筛选。场站管理按名称或编码及状态即时筛选，提供命中数量、重置和无匹配提示。沿用已加载的受权组织树。模拟 Chrome 1/1 覆盖停用、组合筛选、无匹配、重置与历史往返，管理端构建通过。证据见 output/site-management/filter-ui.log、filter-build.log 和 filter.png。前端改动，回退本次提交即可。

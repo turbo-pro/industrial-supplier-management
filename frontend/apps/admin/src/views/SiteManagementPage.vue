@@ -1,11 +1,23 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
 type Organization = components['schemas']['OrganizationNode'];
 const session = useSessionStore();
 const sites = ref<Organization[]>([]);
+const keyword = ref('');
+const status = ref<Organization['status']>();
+const visibleSites = computed(() => {
+  const term = keyword.value.trim().toLowerCase();
+  return sites.value.filter(site => (!status.value || site.status === status.value)
+    && (!term || site.name.toLowerCase().includes(term) || site.code.toLowerCase().includes(term)));
+});
+
+function resetFilters() {
+  keyword.value = '';
+  status.value = undefined;
+}
 const showProjectHistory = ref(false);
 const loading = ref(false);
 const saving = ref(false);
@@ -85,6 +97,7 @@ watch(() => session.accessToken, () => {
   dialog.value = false;
   selected.value = undefined;
   notice.value = '';
+  resetFilters();
   void load();
 }, { immediate: true });
 </script>
@@ -98,7 +111,21 @@ watch(() => session.accessToken, () => {
     </div>
     <p v-if="notice" role="status">{{ notice }}</p>
     <el-alert v-if="error && !dialog" :title="error" type="error" :closable="false" />
-    <el-table :data="sites" row-key="id" v-loading="loading" :empty-text="error ? '读取失败' : '暂无场站'">
+    <el-form label-position="top" class="site-filters" @submit.prevent>
+      <el-form-item label="场站名称或编码">
+        <el-input v-model="keyword" aria-label="场站名称或编码" clearable maxlength="100" />
+      </el-form-item>
+      <el-form-item label="场站状态">
+        <el-select v-model="status" aria-label="筛选场站状态" placeholder="全部状态" clearable>
+          <el-option label="有效" value="ACTIVE" />
+          <el-option label="已停用" value="DISABLED" />
+        </el-select>
+      </el-form-item>
+      <el-button :disabled="!keyword && !status" @click="resetFilters">重置筛选</el-button>
+    </el-form>
+    <p v-if="!loading && !error && sites.length" role="status">显示 {{ visibleSites.length }} / {{ sites.length }} 个场站</p>
+    <el-table :data="visibleSites" row-key="id" v-loading="loading"
+      :empty-text="error ? '读取失败' : sites.length ? '没有符合条件的场站' : '暂无场站'">
       <el-table-column prop="name" label="场站名称" min-width="160" />
       <el-table-column prop="code" label="场站编码" min-width="120" />
       <el-table-column label="状态" width="100">
@@ -131,5 +158,8 @@ watch(() => session.accessToken, () => {
 <style scoped>
 .site-management { min-width: 0; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.site-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.site-filters .el-form-item { margin: 0; width: min(100%, 220px); }
+.site-filters .el-select { width: 100%; }
 .el-alert { margin-bottom: 12px; }
 </style>
