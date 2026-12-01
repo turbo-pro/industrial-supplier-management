@@ -55,3 +55,5 @@
 第 01 项场站编辑。有效场站可编辑名称和排序，沿用组织更新接口的权限、版本和幂等校验。模拟 Chrome 验证当前值、更新请求和列表回显，构建通过。真实 Chrome 与隔离 MySQL 确认新名称、排序、版本及原归属。证据见 output/playwright/site-project-e2e-1796137862838/database-assertions.txt。无迁移，回退页面和验收提交即可。
 
 第 01 项场站编辑冲突恢复。遇到 409 后保留输入并暂停保存，读取最新名称、排序和版本。用户确认保留修改时，只合并本次已变更字段，再基于最新版本提交。模拟 Chrome 1/1 验证保留名称、采用他人更新的排序和版本，以及保存回显；管理端构建通过。证据见 output/site-management/edit-conflict-ui.log 和 edit-conflict-build.log。无迁移，回退前端提交即可。
+
+第 01 项场站详情。场站列表可查看名称、编码、归属、状态、排序及直属下级组织状态。停用场站详情沿用已受权的历史项目入口。模拟 Chrome 1/1 覆盖有效场站详情、停用后状态、历史跳转与返回；管理端构建通过。证据见 output/site-management/details-ui.log、details-build.log 和 details.png。无迁移，回退前端提交即可。

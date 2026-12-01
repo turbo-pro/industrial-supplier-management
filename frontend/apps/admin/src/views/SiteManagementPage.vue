@@ -20,6 +20,18 @@ function resetFilters() {
   status.value = undefined;
 }
 const showProjectHistory = ref(false);
+const detailOpen = ref(false);
+const detailId = ref<string>();
+const detailSite = computed(() => sites.value.find(site => site.id === detailId.value));
+
+function openDetail(site: Site) {
+  detailId.value = site.id;
+  detailOpen.value = true;
+}
+
+function historyRoute(id: string) {
+  return { path: '/projects/ledger', query: { view: 'organization', organizationId: id } };
+}
 const loading = ref(false);
 const saving = ref(false);
 const error = ref('');
@@ -216,6 +228,8 @@ function refreshAfterConflict() {
 
 watch(() => session.accessToken, () => {
   createOpen.value = false;
+  detailOpen.value = false;
+  detailId.value = undefined;
   dialog.value = false;
   selected.value = undefined;
   notice.value = '';
@@ -259,19 +273,47 @@ watch(() => session.accessToken, () => {
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{ row.status === 'ACTIVE' ? '有效' : '已停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="180">
+      <el-table-column label="操作" width="220">
         <template #default="{ row }">
+          <el-button type="primary" link :aria-label="`查看场站 ${row.name} 的详情`" @click="openDetail(row)">详情</el-button>
           <el-button v-if="row.status === 'ACTIVE'" type="primary" link :disabled="saving"
             :aria-label="`编辑场站 ${row.name}`" @click="openEdit(row)">编辑</el-button>
           <el-button v-if="row.status === 'ACTIVE' && row.parentPath" type="danger" link :disabled="saving"
             :aria-label="`停用场站 ${row.name}`" @click="confirm(row)">停用</el-button>
           <span v-else-if="row.status === 'ACTIVE'">根级场站不可停用</span>
           <router-link v-else-if="showProjectHistory"
-            :to="{ path: '/projects/ledger', query: { view: 'organization', organizationId: row.id } }"
+            :to="historyRoute(row.id)"
             :aria-label="`查看场站 ${row.name} 的历史项目`">查看历史项目</router-link>
         </template>
       </el-table-column>
     </el-table>
+    <el-dialog v-model="detailOpen" append-to-body title="场站详情" width="min(560px, calc(100vw - 32px))">
+      <template v-if="detailSite">
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="场站名称">{{ detailSite.name }}</el-descriptions-item>
+          <el-descriptions-item label="场站编码">{{ detailSite.code }}</el-descriptions-item>
+          <el-descriptions-item label="归属组织">{{ detailSite.parentPath || '根级场站' }}</el-descriptions-item>
+          <el-descriptions-item label="状态">{{ detailSite.status === 'ACTIVE' ? '有效' : '已停用' }}</el-descriptions-item>
+          <el-descriptions-item label="排序">{{ detailSite.sortOrder }}</el-descriptions-item>
+        </el-descriptions>
+        <h3>直属下级组织</h3>
+        <p v-if="!detailSite.children.length">暂无直属下级组织。</p>
+        <ul v-else aria-label="直属下级组织">
+          <li v-for="child in detailSite.children" :key="child.id">
+            {{ child.name }}（{{ child.code }}） · {{ child.status === 'ACTIVE' ? '有效' : '已停用' }}
+          </li>
+        </ul>
+      </template>
+      <p v-else>场站信息不可用，请关闭后刷新列表。</p>
+      <template #footer>
+        <div class="detail-actions">
+          <router-link v-if="detailSite?.status === 'DISABLED' && showProjectHistory" :to="historyRoute(detailSite.id)">
+            查看历史项目
+          </router-link>
+          <el-button @click="detailOpen = false">关闭详情</el-button>
+        </div>
+      </template>
+    </el-dialog>
     <el-dialog v-model="createOpen" append-to-body :title="editTarget ? '编辑场站' : '新增场站'" width="min(480px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!creating" :show-close="!creating">
       <el-alert v-if="createError" :title="createError" type="error" :closable="false" />
@@ -328,5 +370,6 @@ watch(() => session.accessToken, () => {
 .site-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .site-filters .el-form-item { margin: 0; width: min(100%, 220px); }
 .site-filters .el-select { width: 100%; }
+.detail-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px; }
 .el-alert { margin-bottom: 12px; }
 </style>

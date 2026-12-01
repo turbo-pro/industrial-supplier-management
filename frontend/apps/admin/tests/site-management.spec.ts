@@ -71,6 +71,12 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
     await route.fulfill({ json: { success: true, data } });
   });
   await page.goto('/system/sites');
+  await page.getByRole('button', { name: '查看场站 一号场站 的详情' }).click();
+  const details = page.getByRole('dialog', { name: '场站详情', exact: true });
+  await expect(details.getByRole('list', { name: '直属下级组织' })).toContainText('装配车间（SHOP） · 有效');
+  await expect(details).toContainText('总部');
+  await page.screenshot({ path: '../../../output/site-management/details.png' });
+  await details.getByRole('button', { name: '关闭详情' }).click();
   await page.getByRole('button', { name: '停用场站 一号场站' }).click();
   await expect(page.getByRole('dialog', { name: '确认停用场站' })).toContainText('场站编码：A · 归属组织：总部');
   await expect(page.getByRole('list', { name: '有效下级组织' })).toContainText('装配车间（SHOP）');
@@ -104,7 +110,9 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await page.screenshot({ path: '../../../output/site-management/filter.png' });
   await page.getByRole('button', { name: '重置筛选' }).click();
   await expect(page.getByRole('textbox', { name: '场站名称、编码或归属组织' })).toHaveValue('');
-  await page.getByRole('link', { name: '查看场站 一号场站 的历史项目' }).click();
+  await page.getByRole('button', { name: '查看场站 一号场站 的详情' }).click();
+  await expect(details).toContainText('已停用');
+  await details.getByRole('link', { name: '查看历史项目', exact: true }).click();
   await expect(page.getByRole('heading', { name: '组织项目总览', exact: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: '当前筛选' })).toContainText('一号场站');
   await expect(page.getByText('没有符合条件的项目')).toBeVisible();
