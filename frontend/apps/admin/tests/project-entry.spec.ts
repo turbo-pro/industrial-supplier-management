@@ -1,13 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 const row={id:'501',organizationId:'101',supplierId:'201',supplierName:'供应商',supplierCode:'SUP',projectCode:'OLD-HQ',name:'历史总部项目',type:'MAINTENANCE',plannedStartDate:'2026-01-01',plannedEndDate:'2026-12-31',status:'PLANNED',version:0,updatedAt:new Date().toISOString(),managerId:'1'};
-async function mock(page:Page,state:{failed?:boolean;legacy?:boolean;overview?:boolean;details?:boolean;denied?:boolean;hqOnly?:boolean; queriedOrganization?:string|null}){
+async function mock(page:Page,state:{failed?:boolean;legacy?:boolean;overview?:boolean;details?:boolean;denied?:boolean;hqOnly?:boolean; queriedOrganization?:string|null; queriedKeyword?:string|null; queriedPage?:string|null; total?:number}){
  await page.addInitScript(()=>{sessionStorage.setItem('ism.admin.accessToken','mock-entry');sessionStorage.setItem('ism.admin.actorId','1');});
  await page.route('**/api/**',async route=>{const url=new URL(route.request().url());const path=url.pathname;
- if(path==='/api/projects')state.queriedOrganization=url.searchParams.get('organizationId');
+ if(path==='/api/projects'){
+   state.queriedOrganization=url.searchParams.get('organizationId');
+   state.queriedKeyword=url.searchParams.get('keyword');
+   state.queriedPage=url.searchParams.get('page');
+ }
  if(path.startsWith('/api/projects'))expect(route.request().headers()['x-site-context']).toBeUndefined();
  const failure=(path==='/api/projects/access-mode'&&state.failed)||(path==='/api/projects'&&state.denied);
  const data=path==='/api/projects/access-mode'?{siteContextRequired:!state.legacy,legacyWritesAllowed:!!state.legacy,canEnterSiteWorkspace:!state.hqOnly,canViewOrganizationProjects:!!state.overview,canViewOrganizationProjectDetails:!!state.details}
- :path==='/api/projects'?{items:[row],total:1,page:0,size:20}:path==='/api/projects/501'?row
+ :path==='/api/projects'?{items:[row],total:state.total??1,page:0,size:20}:path==='/api/projects/501'?row
  :path==='/api/organizations/tree'?[{id:'101',code:'ARCHIVE',name:'历史工厂',type:'SITE',status:'DISABLED',children:[]}]
  :path==='/api/site-preferences/options'?{items:[],total:0,page:0,size:20}:path==='/api/organizations/current'?{id:'100',name:'总部',code:'HQ',type:'HEADQUARTERS'}
  :path==='/api/configuration/branding'?{systemName:'工业供应商管理系统',logoUrl:'',faviconUrl:'',footerText:''}:[];
@@ -53,7 +57,7 @@ test('blocked site entry offers authorized historical project recovery', async (
 });
 
 test('filters organization history by a disabled site', async ({ page }) => {
- const state = { overview: true, hqOnly: true, queriedOrganization: null as string | null };
+ const state = { overview: true, hqOnly: true, total: 25, queriedOrganization: null as string | null, queriedKeyword: null as string | null, queriedPage: null as string | null };
  await mock(page, state);
  await expect(page.getByText('历史总部项目', { exact: true })).toBeVisible();
  await page.getByRole('combobox', { name: '筛选归属组织' }).click();
@@ -62,4 +66,14 @@ test('filters organization history by a disabled site', async ({ page }) => {
  await expect.poll(() => state.queriedOrganization).toBe('101');
  await expect(page.getByText('历史总部项目', { exact: true })).toBeVisible();
  await page.screenshot({ path: '../../../output/project-organization/filter.png' });
+ await expect(page.getByRole('status').filter({ hasText: '当前筛选' })).toContainText('历史工厂');
+ await page.getByRole('textbox', { name: '组织项目关键词' }).fill('未提交关键词');
+ await page.getByRole('button', { name: '下一页' }).click();
+ await expect.poll(() => state.queriedPage).toBe('1');
+ expect(state.queriedKeyword ?? '').toBe('');
+ expect(state.queriedOrganization).toBe('101');
+ await page.getByRole('button', { name: '重置筛选' }).click();
+ await expect.poll(() => state.queriedPage).toBe('0');
+ expect(state.queriedOrganization).toBeNull();
+ await expect(page.getByRole('textbox', { name: '组织项目关键词' })).toHaveValue('');
 });
