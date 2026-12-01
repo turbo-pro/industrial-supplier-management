@@ -29,6 +29,14 @@ class SiteProjectIT extends SiteProjectSupport {
         assertThat(ok(request("GET", "/api/projects/" + historical.path("id").asText(),
                 token, null, null)).path("organizationId").asText()).isEqualTo(Long.toString(f.second()));
         ok(call("POST", "/api/site-projects", token, firstContext, project(f, supplier, "OTHER-SITE", 0)));
+        var filtered = ok(request("GET", "/api/projects?organizationId=" + f.second(), token, null, null));
+        assertThat(filtered.path("total").asInt()).isOne();
+        assertThat(filtered.path("items").findValuesAsText("id")).containsExactly(historical.path("id").asText());
+        assertThat(ok(request("GET", "/api/projects?organizationId=" + f.headquarters(), token, null, null))
+                .path("total").asInt()).isZero();
+        scope(f, "NONE");
+        assertThat(ok(request("GET", "/api/projects?organizationId=" + f.second(), token, null, null))
+                .path("total").asInt()).isZero();
     }
 
     @Test void fullLifecycleHasSqlSiteIntersectionAndPreservesLegacyOwnership(){

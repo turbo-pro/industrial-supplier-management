@@ -16206,6 +16206,7 @@ export interface operations {
                 status?: components["schemas"]["ProjectStatus"];
                 page?: number;
                 size?: number;
+                organizationId?: string;
             };
             header?: never;
             path?: never;
