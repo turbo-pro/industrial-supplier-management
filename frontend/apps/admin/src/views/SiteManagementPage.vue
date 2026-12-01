@@ -26,6 +26,7 @@ const error = ref('');
 const notice = ref('');
 const dialog = ref(false);
 const selected = ref<Site>();
+const activeChildren = computed(() => selected.value?.children.filter(child => child.status === 'ACTIVE') ?? []);
 let generation = 0;
 let attemptKey = '';
 
@@ -70,7 +71,7 @@ function confirm(site: Site) {
 }
 
 async function disable() {
-  if (!selected.value || saving.value) return;
+  if (!selected.value || saving.value || activeChildren.value.length) return;
   const site = selected.value;
   const request = generation;
   saving.value = true;
@@ -151,10 +152,17 @@ watch(() => session.accessToken, () => {
       :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
       <p>场站编码：{{ selected?.code }} · 归属组织：{{ selected?.parentPath || '根级场站' }}</p>
       <p>停用「{{ selected?.name }}」后，该场站将从可选场站中移除。已有项目仍可按权限在组织项目总览中查看。</p>
+      <template v-if="activeChildren.length">
+        <el-alert title="存在有效下级组织，暂不能停用此场站" type="warning" :closable="false" />
+        <ul aria-label="有效下级组织">
+          <li v-for="child in activeChildren" :key="child.id">{{ child.name }}（{{ child.code }}）</li>
+        </ul>
+        <p>处理这些下级组织后，刷新场站列表再试。</p>
+      </template>
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <template #footer>
         <el-button :disabled="saving" @click="dialog = false; error = ''">取消</el-button>
-        <el-button type="danger" :loading="saving" @click="disable">确认停用</el-button>
+        <el-button type="danger" :loading="saving" :disabled="activeChildren.length > 0" @click="disable">确认停用</el-button>
       </template>
     </el-dialog>
   </section>

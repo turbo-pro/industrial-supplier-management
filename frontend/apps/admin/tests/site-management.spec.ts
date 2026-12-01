@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('场站停用 requires confirmation and refreshes the row', async ({ page }) => {
   let disabled = false;
+  let hasActiveChild = true;
   await page.addInitScript(() => {
     sessionStorage.setItem('ism.admin.accessToken', 'test-token');
     sessionStorage.setItem('ism.admin.actorId', '1');
@@ -18,7 +19,9 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
     if (url.pathname === '/api/organizations/tree') {
       data = [{ id: '1', code: 'HQ', name: '总部', type: 'HEADQUARTERS', status: 'ACTIVE', version: 0,
         children: [{ id: '11', code: 'A', name: '一号场站', type: 'SITE',
-          status: disabled ? 'DISABLED' : 'ACTIVE', version: 3, children: [] }] }];
+          status: disabled ? 'DISABLED' : 'ACTIVE', version: 3, children: hasActiveChild ? [{
+            id: '12', code: 'SHOP', name: '装配车间', type: 'DEPARTMENT', status: 'ACTIVE', version: 0, children: [],
+          }] : [] }] }];
     }
     if (url.pathname === '/api/projects/access-mode') {
       data = { siteContextRequired: true, legacyWritesAllowed: false, canEnterSiteWorkspace: true,
@@ -40,7 +43,14 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await page.goto('/system/sites');
   await page.getByRole('button', { name: '停用场站 一号场站' }).click();
   await expect(page.getByRole('dialog', { name: '确认停用场站' })).toContainText('场站编码：A · 归属组织：总部');
+  await expect(page.getByRole('list', { name: '有效下级组织' })).toContainText('装配车间（SHOP）');
+  await expect(page.getByRole('button', { name: '确认停用', exact: true })).toBeDisabled();
+  await page.screenshot({ path: '../../../output/site-management/disable-blocked.png' });
   await page.getByRole('button', { name: '取消', exact: true }).click();
+  hasActiveChild = false;
+  const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/organizations/tree');
+  await page.getByRole('button', { name: '刷新场站', exact: true }).click();
+  await refreshed;
   expect(disabled).toBe(false);
   await page.getByRole('button', { name: '停用场站 一号场站' }).click();
   await page.getByRole('button', { name: '确认停用', exact: true }).click();

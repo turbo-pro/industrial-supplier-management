@@ -45,3 +45,5 @@
 第 01 项场站列表筛选。场站管理按名称或编码及状态即时筛选，提供命中数量、重置和无匹配提示。沿用已加载的受权组织树。模拟 Chrome 1/1 覆盖停用、组合筛选、无匹配、重置与历史往返，管理端构建通过。证据见 output/site-management/filter-ui.log、filter-build.log 和 filter.png。前端改动，回退本次提交即可。
 
 第 01 项组织归属增量。场站管理展示组织树中场站的上级路径，关键词支持按该路径筛选。确认停用时同时展示场站名称、编码和组织路径。模拟 Chrome 1/1 覆盖路径筛选、确认信息和历史入口，管理端构建通过。证据见 output/site-management/organization-ui.log 和 organization-build.log。无迁移，回退前端提交即可。
+
+第 01 项停用前置提示。场站管理在确认弹窗列明当前组织树中的有效直属下级，存在下级时禁用确认；服务端继续校验实时状态。模拟 Chrome 1/1 验证提示、阻止提交和刷新后正常停用，并覆盖历史返回。管理端构建通过。证据见 output/site-management/blocker-ui.log、blocker-build.log 和 disable-blocked.png。回退前端提交即可。
