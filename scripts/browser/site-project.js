@@ -16,7 +16,7 @@ async page => {
  await page.screenshot({path:'output/playwright/site-project/desktop.png',fullPage:true});
  for(const width of [375,768,1024,1440]){await page.setViewportSize({width,height:900});if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw new Error('Project workspace overflow at '+width);}
  await page.setViewportSize({width:375,height:812});await page.screenshot({path:'output/playwright/site-project/mobile.png',fullPage:true});
- await area.locator('.site-choice .el-select__wrapper').click();await page.getByRole('option',{name:'第二工厂（SECOND-SITE）',exact:true}).click();await page.getByRole('button',{name:'进入场站',exact:true}).click();await area.getByText('当前场站没有符合条件的项目',{exact:true}).waitFor();if(await area.getByText('浏览器检修更新',{exact:true}).count())throw new Error('Previous site project remained visible');
+ await area.locator('.site-choice .el-select__wrapper').click();await page.getByRole('option',{name:'第二工厂（SECOND-SITE）',exact:true}).click();await page.getByRole('button',{name:'进入场站',exact:true}).click();await area.getByText('SECOND-HISTORY',{exact:true}).waitFor();if(await area.getByText('浏览器检修更新',{exact:true}).count())throw new Error('Previous site project remained visible');
  await page.screenshot({path:'output/playwright/site-project/second-site.png',fullPage:true});
  await page.setViewportSize({width:1280,height:900});
  const management=await page.context().newPage();
@@ -32,6 +32,18 @@ async page => {
  await area.locator('.site-choice .el-select__wrapper').click();
  await page.getByRole('option',{name:'第一工厂（MAIN_SITE）',exact:true}).waitFor();
  if(await page.getByRole('option',{name:'第二工厂（SECOND-SITE）',exact:true}).count())throw new Error('Disabled site remained available');
+ const historyResponse=management.waitForResponse(response=>{
+   const url=new URL(response.url());
+   return url.pathname==='/api/projects' && url.searchParams.get('organizationId')===fixture.second && response.ok();
+ });
+ await management.getByRole('link',{name:'查看场站 第二工厂 的历史项目',exact:true}).click();
+ const history=(await (await historyResponse).json()).data;
+ if(history.total!==1 || history.items[0]?.projectCode!=='SECOND-HISTORY')throw new Error('Disabled site history filter returned unexpected rows');
+ await management.getByRole('heading',{name:'组织项目总览',exact:true}).waitFor();
+ await management.getByRole('cell',{name:'SECOND-HISTORY',exact:true}).waitFor();
+ await management.screenshot({path:'output/playwright/site-project/disabled-site-history.png',fullPage:true});
+ await management.getByRole('link',{name:'返回场站管理',exact:true}).click();
+ await management.getByRole('heading',{name:'场站管理',exact:true}).waitFor();
  await management.close();
 
 }

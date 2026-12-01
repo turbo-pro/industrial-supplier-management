@@ -50,4 +50,7 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await expect(page.getByRole('status').filter({ hasText: '当前筛选' })).toContainText('一号场站');
   await expect(page.getByText('没有符合条件的项目')).toBeVisible();
   await page.screenshot({ path: '../../../output/project-organization/history-entry.png' });
+  await page.getByRole('link', { name: '返回场站管理', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '场站管理', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '已停用' })).toBeVisible();
 });
