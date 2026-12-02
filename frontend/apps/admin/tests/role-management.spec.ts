@@ -68,7 +68,7 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '新建角色' }).click();
   await page.getByRole('dialog', { name: '新建租户角色' }).getByPlaceholder('例如 QUALITY_REVIEWER').fill('SITE_AUDITOR');
-  await page.getByRole('dialog', { name: '新建租户角色' }).getByRole('textbox', { name: '角色名称' }).fill('场站审核');
+  await page.getByRole('dialog', { name: '新建租户角色' }).getByRole('textbox', { name: '角色名称', exact: true }).fill('场站审核');
   await page.getByRole('dialog', { name: '新建租户角色' }).getByRole('button', { name: '创建' }).click();
   await expect(page.getByText('场站审核').first()).toBeVisible();
   await page.getByRole('button', { name: '新增资源' }).click();
@@ -84,7 +84,7 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   expect(savedGrant).toMatchObject({ version: 0, permissionCodes: [], menuCodes: [],
     dataScopes: [{ resourceCode: 'supplier:master', scopeType: 'ORGANIZATION_SET', organizationIds: ['100'] }] });
   await expect(page.getByText('场站审核').first()).toBeVisible();
-  await expect(page.getByRole('textbox', { name: '角色名称' })).toHaveValue('场站审核');
+  await expect(page.getByRole('textbox', { name: '角色名称', exact: true })).toHaveValue('场站审核');
   await page.getByRole('button', { name: '质量审核' }).focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => !!releaseDelayedGrants).toBe(true);
@@ -93,11 +93,27 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   await expect(page.getByText('角色授权读取失败')).toBeVisible();
   await expect(page.getByRole('button', { name: '保存授权' })).toHaveCount(0);
   await page.getByRole('button', { name: '重试读取授权' }).click();
-  await expect(page.getByRole('textbox', { name: '角色名称' })).toHaveValue('场站审核');
+  await expect(page.getByRole('textbox', { name: '角色名称', exact: true })).toHaveValue('场站审核');
   const staleResponse = page.waitForResponse('**/api/access/roles/42/grants');
   releaseDelayedGrants!();
   await (await staleResponse).finished();
-  await expect(page.getByRole('textbox', { name: '角色名称' })).toHaveValue('场站审核');
+  await expect(page.getByRole('textbox', { name: '角色名称', exact: true })).toHaveValue('场站审核');
+  const keyword = page.getByRole('textbox', { name: '角色名称或编码' });
+  await keyword.fill(' quality_reviewer ');
+  await expect(page.getByRole('button', { name: '场站审核' })).toBeVisible();
+  await keyword.press('Enter');
+  await expect(page.getByText('匹配 1 个角色')).toBeVisible();
+  await expect(page.getByRole('button', { name: '场站审核' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: '角色类型' }).press('ArrowDown');
+  await page.getByRole('option', { name: '内置', exact: true }).click();
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(page.getByText('没有匹配的角色，请调整条件或重置筛选')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '角色名称', exact: true })).toHaveValue('场站审核');
+  await page.getByRole('button', { name: '重置', exact: true }).click();
+  await expect(page.getByText('匹配 2 个角色')).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.getByRole('button', { name: '查询', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: '重置', exact: true })).toBeInViewport();
 });
 
 test('view-only role account cannot open mutation controls', async ({ page }) => {

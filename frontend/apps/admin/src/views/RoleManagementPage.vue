@@ -10,6 +10,24 @@ type ScopeForm = { resourceCode: string; scopeType: ScopeType; organizationIds: 
 const scopeTypes: ScopeType[] = ['TENANT_ALL', 'ORGANIZATION_SET', 'PROJECT_SET', 'OWNED', 'CREATED', 'NONE'];
 const session = useSessionStore();
 const roles = ref<Role[]>([]);
+const roleKeyword = ref('');
+const roleType = ref<'ALL' | 'BUILT_IN' | 'CUSTOM'>('ALL');
+const activeFilter = ref({ keyword: '', type: 'ALL' });
+const visibleRoles = computed(() => roles.value.filter(role => {
+  const { keyword, type } = activeFilter.value;
+  return (type === 'ALL' || role.builtIn === (type === 'BUILT_IN'))
+    && (role.name.toLowerCase().includes(keyword) || role.code.toLowerCase().includes(keyword));
+}));
+
+function applyRoleFilter() {
+  activeFilter.value = { keyword: roleKeyword.value.trim().toLowerCase(), type: roleType.value };
+}
+
+function resetRoleFilter() {
+  roleKeyword.value = '';
+  roleType.value = 'ALL';
+  applyRoleFilter();
+}
 const catalog = ref<components['schemas']['RoleGrantCatalog']>();
 const detail = ref<components['schemas']['RoleGrants']>();
 const selectedId = ref('');
@@ -166,7 +184,27 @@ onMounted(() => { void loadRoles(); });
     </div>
     <div class="role-layout">
       <el-card class="role-list" shadow="never"><template #header>租户角色</template>
-        <el-table :data="roles" v-loading="loading" row-key="id" highlight-current-row :current-row-key="selectedId">
+        <el-form class="role-filters" label-position="top" @submit.prevent="applyRoleFilter">
+          <el-form-item label="角色名称或编码">
+            <el-input v-model="roleKeyword" clearable />
+          </el-form-item>
+          <el-form-item label="角色类型">
+            <el-select v-model="roleType">
+              <el-option label="全部" value="ALL" />
+              <el-option label="内置" value="BUILT_IN" />
+              <el-option label="自定义" value="CUSTOM" />
+            </el-select>
+          </el-form-item>
+          <div class="role-filter-actions">
+            <el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
+            <el-button :disabled="loading" @click="resetRoleFilter">重置</el-button>
+            <span v-if="catalog && !loading" role="status">匹配 {{ visibleRoles.length }} 个角色</span>
+          </div>
+        </el-form>
+        <el-table :data="visibleRoles" v-loading="loading" row-key="id" highlight-current-row :current-row-key="selectedId">
+          <template #empty>
+            {{ loading ? '正在加载角色' : !catalog ? '角色列表不可用，请刷新' : roles.length ? '没有匹配的角色，请调整条件或重置筛选' : '当前租户暂无角色' }}
+          </template>
           <el-table-column label="名称" min-width="140">
             <template #default="{ row }">
               <el-button link type="primary" :disabled="busy || loading" @click="selectRole(row.id)">{{ row.name }}</el-button>
@@ -208,6 +246,9 @@ onMounted(() => { void loadRoles(); });
 </template>
 
 <style scoped>
+.role-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
+.role-filter-actions { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.role-filter-actions .el-button + .el-button { margin-left: 0; }
 .retry-detail { margin-top: 12px; }
 .role-page{padding:24px;max-width:1600px;margin:auto}.page-heading{display:flex;justify-content:space-between;gap:20px;align-items:start;margin-bottom:20px}.page-heading h1{margin:0 0 6px;font-size:24px}.page-heading p,.help{color:#657580;font-size:13px}.role-layout{display:grid;grid-template-columns:minmax(330px,40%) minmax(500px,1fr);gap:16px}.role-form{padding-top:12px}.inline-field{display:flex;width:100%;gap:8px}.inline-field .el-input{flex:1}.section-title{display:flex;align-items:center;gap:12px;font-weight:600;margin:8px 0}.scope-row{display:grid;grid-template-columns:1.2fr 1fr 1.2fr auto;gap:8px;margin-bottom:8px}@media(max-width:1000px){.role-layout{grid-template-columns:1fr}.scope-row{grid-template-columns:1fr 1fr}.page-heading{flex-wrap:wrap}}
 </style>
