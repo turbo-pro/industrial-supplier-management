@@ -11,7 +11,10 @@ test('saves a supplier field and previews it before publishing', async ({ page }
     if (path.endsWith('/supplier-form-configuration/draft')) {
       const body = route.request().postDataJSON();
       expect(body.version).toBe(0);
-      expect(body.fields).toEqual([{ code: 'ext_region', label: '服务区域', required: false }]);
+      expect(body.fields).toEqual([
+        { code: 'ext_contact', label: '服务联系人', required: false },
+        { code: 'ext_region', label: '服务区域', required: false },
+      ]);
       draft.fields = body.fields;
       draft.version = 1;
     }
@@ -36,11 +39,18 @@ test('saves a supplier field and previews it before publishing', async ({ page }
   await page.getByRole('button', { name: '新增文本字段' }).click();
   await page.getByRole('textbox', { name: '字段编码 1' }).fill('ext_region');
   await page.getByRole('textbox', { name: '显示名称 1' }).fill('服务区域');
+  await expect(page.getByRole('button', { name: '上移字段 1' })).toBeDisabled();
+  await page.getByRole('button', { name: '新增文本字段' }).click();
+  await page.getByRole('textbox', { name: '字段编码 2' }).fill('ext_contact');
+  await page.getByRole('textbox', { name: '显示名称 2' }).fill('服务联系人');
+  await expect(page.getByRole('button', { name: '下移字段 2' })).toBeDisabled();
+  await page.getByRole('button', { name: '上移字段 2' }).press('Enter');
+  await expect(page.getByRole('textbox', { name: '字段编码 1' })).toHaveValue('ext_contact');
   await expect(page.getByRole('button', { name: '预览并发布' })).toBeDisabled();
   await page.getByRole('button', { name: '保存草稿' }).click();
   await expect(page.getByText('草稿已保存。')).toBeVisible();
   await page.getByRole('button', { name: '预览并发布' }).click();
-  await expect(page.getByRole('dialog')).toContainText('服务区域（选填）');
+  await expect(page.getByRole('dialog').getByRole('listitem')).toHaveText(['服务联系人（选填）', '服务区域（选填）']);
   expect(draft.publishedRevisionId).toBeNull();
   await page.getByRole('button', { name: '确认发布' }).click();
   await expect(page.getByText('字段版本已发布。')).toBeVisible();

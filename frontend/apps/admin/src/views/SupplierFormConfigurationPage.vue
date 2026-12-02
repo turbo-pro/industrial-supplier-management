@@ -25,6 +25,13 @@ const historical = ref<{ id: string; fields: Field[] }>();
 const historyBusy = ref(false);
 const historyError = ref('');
 
+function moveField(index: number, direction: -1 | 1) {
+  const target = index + direction;
+  if (busy.value || target < 0 || target >= fields.value.length) return;
+  const [field] = fields.value.splice(index, 1);
+  fields.value.splice(target, 0, field);
+}
+
 async function openHistory(page = 0) {
   historyOpen.value = true;
   historyBusy.value = true;
@@ -124,7 +131,13 @@ onMounted(() => run('load'));
             <el-input v-model="field.label" :aria-label="`显示名称 ${index + 1}`" maxlength="80" />
           </el-form-item>
           <el-checkbox v-model="field.required">必填</el-checkbox>
-          <el-button link type="danger" :aria-label="`移除字段 ${index + 1}`" @click="fields.splice(index, 1)">移除字段</el-button>
+          <div class="actions field-actions">
+            <el-button :aria-label="`上移字段 ${index + 1}`" :disabled="busy || index === 0"
+              @click="moveField(index, -1)">上移</el-button>
+            <el-button :aria-label="`下移字段 ${index + 1}`" :disabled="busy || index === fields.length - 1"
+              @click="moveField(index, 1)">下移</el-button>
+            <el-button link type="danger" :aria-label="`移除字段 ${index + 1}`" @click="fields.splice(index, 1)">移除字段</el-button>
+          </div>
         </el-card>
       </el-form>
       <div class="actions">
@@ -175,6 +188,7 @@ onMounted(() => run('load'));
 <style scoped>
 .supplier-form { min-width: 0; max-width: 860px; }
 .field-row { margin-bottom: 12px; }
+.field-actions { margin-top: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions :deep(.el-button) { margin-left: 0; }
 </style>
