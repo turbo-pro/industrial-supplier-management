@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { ElMessageBox } from 'element-plus';
 import type { paths } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
@@ -18,6 +18,12 @@ const error = ref('');
 const notice = ref('');
 const conflict = ref(false);
 const latest = ref<Snapshot>();
+const changedFields = computed(() => {
+  if (!latest.value || !snapshot.value) return [];
+  return latest.value.fields.filter(({ code }) =>
+    (values.value[code] ?? '') !== (latest.value?.values[code] ?? '')
+    || (snapshot.value?.values[code] ?? '') !== (latest.value?.values[code] ?? ''));
+});
 let sequence = 0;
 
 async function load() {
@@ -53,6 +59,7 @@ async function reviewLatest() {
   const request = ++sequence;
   busy.value = true;
   error.value = '';
+  latest.value = undefined;
   try {
     const result = await session.client.GET('/suppliers/{id}/custom-fields', {
       params: { path: { id: props.supplierId } },
@@ -76,7 +83,7 @@ function keepEdits() {
   if (!previous || !current?.canEdit || current.revisionId !== previous.revisionId) return;
   const merged = { ...current.values };
   for (const field of previous.fields) {
-    if (values.value[field.code] !== previous.values[field.code]) merged[field.code] = values.value[field.code] ?? '';
+    if ((values.value[field.code] ?? '') !== (previous.values[field.code] ?? '')) merged[field.code] = values.value[field.code] ?? '';
   }
   values.value = merged;
   snapshot.value = current;
@@ -182,9 +189,18 @@ watch(() => props.version, version => {
           <el-button :loading="busy" @click="reviewLatest">查看最新值</el-button>
           <section v-if="latest" class="field-conflict-review" aria-label="最新字段值">
             <h4>最新字段值</h4>
-            <dl><template v-for="field in latest.fields" :key="field.code">
-              <dt>{{ field.label }}</dt><dd>{{ latest.values[field.code] || '未填写' }}</dd>
-            </template></dl>
+            <p v-if="!changedFields.length">当前输入与最新字段值一致。</p>
+            <dl v-else>
+              <template v-for="field in changedFields" :key="field.code">
+                <dt>{{ field.label }}</dt>
+                <dd>编辑前：{{ snapshot.values[field.code] || '未填写' }}</dd>
+                <dd>当前输入：{{ values[field.code] || '未填写' }}</dd>
+                <dd>最新保存：{{ latest.values[field.code] || '未填写' }}</dd>
+              </template>
+            </dl>
+            <p v-if="latest.canEdit && latest.revisionId === snapshot.revisionId">
+              保留修改后，仅将本次改过的字段带入最新版本。请核对后保存。
+            </p>
             <el-button v-if="latest.canEdit && latest.revisionId === snapshot.revisionId"
               @click="keepEdits">保留我的修改</el-button>
             <p v-else>字段版本或编辑权限已变化，请取消后重新打开。</p>

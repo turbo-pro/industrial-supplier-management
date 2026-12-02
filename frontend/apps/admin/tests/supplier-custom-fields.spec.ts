@@ -65,7 +65,10 @@ test(`supplier detail respects canEdit=${canEdit}, conflict=${conflict}`, async 
     await expect(section.getByRole('textbox', { name: '服务区域' })).toHaveValue('华东');
     await expect(section.getByRole('button', { name: '保存扩展字段' })).toBeDisabled();
     await section.getByRole('button', { name: '查看最新值' }).click();
-    await expect(section.getByRole('region', { name: '最新字段值' })).toContainText('华北');
+    const comparison = section.getByRole('region', { name: '最新字段值' });
+    await expect(comparison).toContainText('当前输入：华东');
+    await expect(comparison).toContainText('最新保存：华北');
+    await expect(comparison).toContainText('最新保存：同事补充');
     await section.screenshot({ path: '../../../output/supplier-custom-fields/conflict.png' });
     await section.getByRole('button', { name: '保留我的修改' }).click();
     await expect(section.getByRole('textbox', { name: '运输备注' })).toHaveValue('同事补充');

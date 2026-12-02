@@ -99,3 +99,5 @@
 第 02 项供应商建档扩展字段恢复。必填缺失时在字段旁提示并聚焦首个缺项。建档遇到配置版本冲突时读取最新字段；读取失败可重试，成功后保留仍有效的输入、移除已下线字段的输入，并提示重新核对后提交。Chrome 模拟接口 4/4 覆盖校验、冲突、重试和最新版本建档，并回归档案详情的权限及编辑。管理端构建通过。证据见 output/supplier-creation-fields-ui.log 和 supplier-creation-fields-build.log。沿用现有接口，无迁移，可回退组件与验收提交。
 
 第 02 项供应商详情扩展字段编辑。必填缺失时阻止保存并聚焦首个缺项。取消有改动的编辑时，管理员可继续编辑或确认放弃。Chrome 模拟接口 4/4 覆盖必填、取消、放弃、并发恢复、只读与建档；管理端构建通过。证据见 output/supplier-record-edit-ui.log 和 supplier-record-edit-build.log。无接口或迁移变化，可回退组件及验收提交。
+
+第 02 项扩展字段冲突对比。详情冲突复核逐项展示编辑前、当前输入和最新保存值。合并只带入值确有变化的本地字段，保留其他用户对未改字段的更新。Chrome 模拟接口 4/4，覆盖对比及合并、只读、编辑和建档。管理端构建通过。证据见 output/supplier-field-compare-ui.log 和 supplier-field-compare-build.log。无迁移，可回退组件及验收提交。
