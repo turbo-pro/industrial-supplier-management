@@ -10,6 +10,9 @@ const snapshot = ref<Snapshot>();
 const values = ref<Record<string, string>>({});
 const loading = ref(false);
 const error = ref('');
+const revisionChanged = ref(false);
+const missingField = ref('');
+const fieldSection = ref<HTMLElement>();
 
 async function load() {
   if (loading.value) return;
@@ -19,7 +22,12 @@ async function load() {
   try {
     const { data, error: failure } = await session.client.GET('/suppliers/creation-fields');
     if (!data?.data) error.value = failure?.error.message ?? '扩展字段读取失败';
-    else snapshot.value = data.data;
+    else {
+      snapshot.value = data.data;
+      values.value = Object.fromEntries(data.data.fields
+        .filter(field => Object.prototype.hasOwnProperty.call(values.value, field.code))
+        .map(field => [field.code, values.value[field.code]]));
+    }
   } catch {
     error.value = '扩展字段读取失败，请重试';
   } finally {
@@ -31,17 +39,20 @@ async function create(supplier: Supplier) {
   const current = snapshot.value;
   if (!current) throw new Error('请先加载供应商扩展字段');
   for (const field of current.fields) {
-    if (field.required && !values.value[field.code]?.trim()) throw new Error(`请填写：${field.label}`);
+    if (field.required && !values.value[field.code]?.trim()) {
+      missingField.value = field.code;
+      // The parent re-enables the form after handling this validation error.
+      window.setTimeout(() => fieldSection.value?.querySelector<HTMLInputElement>(`#creation-${field.code}`)?.focus());
+      throw new Error(`请填写：${field.label}`);
+    }
   }
   if (!current.revisionId) return session.client.POST('/suppliers', { body: supplier });
   const result = await session.client.POST('/suppliers/with-custom-fields', {
     body: { supplier, customFields: { revisionId: current.revisionId, version: 0, values: values.value } },
   });
   if (result.response.status === 409) {
-    const oldValues = { ...values.value };
+    revisionChanged.value = true;
     await load();
-    if (snapshot.value) values.value = Object.fromEntries(snapshot.value.fields
-      .filter(field => field.code in oldValues).map(field => [field.code, oldValues[field.code]]));
   }
   return result;
 }
@@ -51,14 +62,17 @@ onMounted(load);
 </script>
 
 <template>
-  <section aria-label="建档扩展字段">
+  <section ref="fieldSection" aria-label="建档扩展字段">
     <p v-if="loading" role="status">正在读取扩展字段…</p>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <el-button v-if="error" :disabled="loading" @click="load">重试读取扩展字段</el-button>
+    <el-alert v-if="revisionChanged && snapshot" title="字段配置已重新读取，请核对后再创建供应商"
+      type="warning" :closable="false" />
     <template v-if="snapshot?.fields.length">
       <h3>扩展字段</h3>
-      <el-form-item v-for="field in snapshot.fields" :key="field.code" :label="field.label" :required="field.required">
-        <el-input v-model="values[field.code]" :aria-label="field.label" maxlength="500" />
+      <el-form-item v-for="field in snapshot.fields" :key="field.code" :label="field.label" :required="field.required"
+        :error="missingField === field.code && !values[field.code]?.trim() ? '请填写此字段' : undefined">
+        <el-input :id="`creation-${field.code}`" v-model="values[field.code]" :aria-label="field.label" maxlength="500" />
       </el-form-item>
     </template>
   </section>

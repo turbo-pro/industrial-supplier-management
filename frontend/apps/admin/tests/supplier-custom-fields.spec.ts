@@ -66,6 +66,8 @@ test(`supplier detail respects canEdit=${canEdit}, conflict=${conflict}`, async 
 
 test('creates the supplier and its required field from the same dialog', async ({ page }) => {
   let created = false;
+  let submissionCount = 0;
+  let failedReload = false;
   await page.addInitScript(() => {
     sessionStorage.setItem('ism.admin.accessToken', 'test-token');
     sessionStorage.setItem('ism.admin.actorId', '1');
@@ -79,13 +81,20 @@ test('creates the supplier and its required field from the same dialog', async (
       data = { items: [], total: 0 };
     }
     if (path === '/api/suppliers/creation-fields') {
-      data = { revisionId: '71', version: 0, values: {},
+      if (submissionCount && !failedReload) {
+        failedReload = true;
+        return route.fulfill({ status: 503, json: { error: { message: '配置暂不可用' } } });
+      }
+      data = { revisionId: submissionCount ? '72' : '71', version: 0, values: {},
         fields: [{ code: 'ext_region', label: '服务区域', required: true }] };
     }
     if (path === '/api/suppliers/with-custom-fields') {
+      if (++submissionCount === 1) {
+        return route.fulfill({ status: 409, json: { error: { message: '配置版本冲突' } } });
+      }
       expect(route.request().postDataJSON()).toMatchObject({
         supplier: { code: 'SUP-NEW', name: '新供应商', organizationId: '1' },
-        customFields: { revisionId: '71', version: 0, values: { ext_region: '华南' } },
+        customFields: { revisionId: '72', version: 0, values: { ext_region: '华南' } },
       });
       created = true;
       data = { id: '52', version: 1 };
@@ -97,7 +106,18 @@ test('creates the supplier and its required field from the same dialog', async (
   const dialog = page.getByRole('dialog', { name: '新建供应商档案' });
   await dialog.getByRole('textbox', { name: /供应商编码/ }).fill('SUP-NEW');
   await dialog.getByRole('textbox', { name: /供应商名称/ }).fill('新供应商');
-  await dialog.getByRole('textbox', { name: '服务区域' }).fill('华南');
+  const region = dialog.getByRole('textbox', { name: '服务区域' });
+  const save = dialog.getByRole('button', { name: /保存|创建/ });
+  await save.click();
+  await expect(region).toBeFocused();
+  await expect(dialog.getByText('请填写此字段')).toBeVisible();
+  expect(submissionCount).toBe(0);
+  await region.fill('华南');
+  await save.click();
+  await expect(dialog.getByText('配置暂不可用')).toBeVisible();
+  await dialog.getByRole('button', { name: '重试读取扩展字段' }).click();
+  await expect(dialog.getByText('字段配置已重新读取，请核对后再创建供应商')).toBeVisible();
+  await expect(region).toHaveValue('华南');
   await dialog.screenshot({ path: '../../../output/supplier-custom-fields/create.png' });
   await dialog.getByRole('button', { name: /保存|创建/ }).click();
   await expect(dialog).toBeHidden();
