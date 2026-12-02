@@ -85,3 +85,5 @@
 第 02 项草稿校验。保存前校验扩展字段编码格式、重复编码及显示名称。页面展示行内错误和可聚焦摘要，摘要链接可定位输入框。模拟 Chrome 1/1 验证重复编码和空名称拦截、键盘定位及修正后保存、预览、发布和恢复。管理端构建通过。证据见 output/supplier-form-validation-ui.log 和 supplier-form-validation-build.log。沿用服务端校验契约，无迁移，可回退页面及测试。
 
 第 02 项发布差异预览。字段与表单读取当前已发布版本并按字段编码比较，列出新增、移除、名称、必填及位置变化；读取失败可重试，成功读取后才允许发布。Chrome 模拟接口 1/1 覆盖读取失败与重试、差异、顺序及发布和恢复，管理端构建通过。证据见 output/supplier-form-preview-ui.log 和 supplier-form-preview-build.log。沿用现有接口，无迁移，可回退页面及验收提交。
+
+第 02 项历史恢复差异。发布历史中选择目标版本后，管理员可预览与当前发布版本的字段差异、新建档案影响及恢复后的字段顺序，取消可返回历史。比较读取失败可以重试。Chrome 模拟接口 1/1 覆盖差异、取消不提交、确认恢复，以及发布回归；管理端构建通过。证据见 output/supplier-form-restore-preview-ui.log 和 supplier-form-restore-preview-build.log。沿用既有版本及幂等契约，无迁移，可回退页面和验收提交。

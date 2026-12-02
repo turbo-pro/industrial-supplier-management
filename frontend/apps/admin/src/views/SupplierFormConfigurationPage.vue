@@ -11,14 +11,16 @@ const version = ref<number>();
 const revision = ref<string | null>(null);
 const busy = ref(false);
 const preview = ref(false);
+const previewAction = ref<'publish' | 'restore'>('publish');
 const publishedFields = ref<Field[]>();
 const previewLoading = ref(false);
 const previewError = ref('');
-const publishChanges = computed(() => {
+const previewFields = computed(() => previewAction.value === 'restore' ? historical.value?.fields ?? [] : saved.value);
+const previewChanges = computed(() => {
   const previous = publishedFields.value ?? [];
   const oldByCode = new Map(previous.map((field, index) => [field.code, { field, index }]));
-  const newCodes = new Set(saved.value.map(field => field.code));
-  const changes = saved.value.flatMap((field, index) => {
+  const newCodes = new Set(previewFields.value.map(field => field.code));
+  const changes = previewFields.value.flatMap((field, index) => {
     const old = oldByCode.get(field.code);
     if (!old) return [`新增：${field.label}（${field.code}）`];
     const changes: string[] = [];
@@ -31,7 +33,10 @@ const publishChanges = computed(() => {
     .map(field => `移除：${field.label}（${field.code}）`)];
 });
 
-async function openPreview() {
+async function openPreview(action: 'publish' | 'restore') {
+  if (busy.value || previewLoading.value || dirty.value) return;
+  if (action === 'restore' && (!historical.value || historical.value.id === revision.value)) return;
+  previewAction.value = action;
   preview.value = true;
   previewError.value = '';
   error.value = '';
@@ -142,6 +147,8 @@ async function inspect(id: string) {
 
 async function run(action: 'load' | 'save' | 'publish' | 'restore') {
   if (busy.value || (action !== 'load' && version.value === undefined)) return;
+  if ((action === 'publish' || action === 'restore')
+    && (!preview.value || previewAction.value !== action || !publishedFields.value || dirty.value)) return;
   busy.value = true;
   error.value = '';
   notice.value = '';
@@ -229,7 +236,7 @@ onMounted(() => run('load'));
         <el-button :disabled="busy" @click="openHistory()">发布历史</el-button>
         <el-button :disabled="busy || fields.length >= 30" @click="fields.push({ code: '', label: '', required: false })">新增文本字段</el-button>
         <el-button :disabled="busy || !dirty" @click="saveDraft">保存草稿</el-button>
-        <el-button type="primary" :disabled="busy || dirty" @click="openPreview">预览并发布</el-button>
+        <el-button type="primary" :disabled="busy || dirty" @click="openPreview('publish')">预览并发布</el-button>
       </div>
       <p v-if="dirty">保存修改后可以预览并发布。</p>
     </template>
@@ -254,28 +261,29 @@ onMounted(() => run('load'));
         <ul v-else><li v-for="field in historical.fields" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
         <p>恢复后，新建供应商采用此版本。已保存档案继续使用各自版本。</p>
         <p v-if="dirty">请先保存草稿，再恢复发布版本。</p>
-        <el-button type="primary" :disabled="dirty || historical.id === revision" :loading="busy" @click="run('restore')">确认恢复此版本</el-button>
+        <el-button type="primary" :disabled="dirty || historical.id === revision" @click="openPreview('restore')">预览恢复影响</el-button>
       </section>
     </el-dialog>
-    <el-dialog v-model="preview" append-to-body title="预览供应商档案字段" width="min(520px, calc(100vw - 32px))"
+    <el-dialog v-model="preview" append-to-body :title="previewAction === 'restore' ? `预览恢复版本 ${historical?.id}` : '预览供应商档案字段'" width="min(520px, calc(100vw - 32px))"
       :close-on-click-modal="false" :show-close="!busy && !previewLoading" :close-on-press-escape="!busy && !previewLoading">
       <h3>与当前发布版本的差异</h3>
       <p v-if="previewLoading" role="status">正在读取当前发布版本…</p>
       <div v-else-if="previewError">
         <el-alert :title="previewError" type="error" :closable="false" />
-        <el-button @click="openPreview">重试读取发布版本</el-button>
+        <el-button @click="openPreview(previewAction)">重试读取发布版本</el-button>
       </div>
       <template v-else>
-        <p v-if="!publishChanges.length">字段配置与当前发布版本一致。</p>
-        <ul v-else aria-label="发布差异"><li v-for="change in publishChanges" :key="change">{{ change }}</li></ul>
+        <p v-if="!previewChanges.length">字段配置与当前发布版本一致。</p>
+        <ul v-else :aria-label="previewAction === 'restore' ? '恢复差异' : '发布差异'"><li v-for="change in previewChanges" :key="change">{{ change }}</li></ul>
       </template>
-      <h3>发布后的字段顺序</h3>
-      <p v-if="!saved.length">此版本没有扩展字段。</p>
-      <ul v-else aria-label="发布字段"><li v-for="field in saved" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
+      <p v-if="previewAction === 'restore'">恢复后，新建供应商采用所选版本，已保存档案继续使用各自版本。</p>
+      <h3>{{ previewAction === 'restore' ? '恢复后的字段顺序' : '发布后的字段顺序' }}</h3>
+      <p v-if="!previewFields.length">此版本没有扩展字段。</p>
+      <ul v-else :aria-label="previewAction === 'restore' ? '恢复字段' : '发布字段'"><li v-for="field in previewFields" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <template #footer>
         <el-button :disabled="busy || previewLoading" @click="preview = false">取消</el-button>
-        <el-button type="primary" :loading="busy || previewLoading" :disabled="!publishedFields" @click="run('publish')">确认发布</el-button>
+        <el-button type="primary" :loading="busy || previewLoading" :disabled="!publishedFields" @click="run(previewAction)">{{ previewAction === 'restore' ? '确认恢复此版本' : '确认发布' }}</el-button>
       </template>
     </el-dialog>
   </section>

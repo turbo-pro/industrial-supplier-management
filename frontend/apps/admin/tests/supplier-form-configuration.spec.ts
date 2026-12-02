@@ -39,6 +39,7 @@ test('saves a supplier field and previews it before publishing', async ({ page }
         { code: 'ext_region', label: '旧区域', required: true },
         { code: 'ext_removed', label: '旧字段', required: false },
       ] }
+      : path.endsWith('/history/123') ? { id: '123', fields: draft.fields }
       : path.endsWith('/history/122') ? { id: '122', fields: [{ code: 'ext_old', label: '历史字段', required: true }] }
       : path.includes('/supplier-form-configuration') ? draft
       : path.endsWith('/organizations/current') ? { id: '1', code: 'HQ', name: '总部', type: 'HEADQUARTERS' } : [];
@@ -88,6 +89,17 @@ test('saves a supplier field and previews it before publishing', async ({ page }
   await expect(page.getByRole('dialog', { name: '发布历史' })).toContainText('历史字段（必填）');
   expect(draft.publishedRevisionId).toBe('123');
   await page.screenshot({ path: '../../../output/supplier-custom-fields/history.png' });
+  await page.getByRole('button', { name: '预览恢复影响' }).click();
+  const restorePreview = page.getByRole('dialog', { name: '预览恢复版本 122' });
+  await expect(restorePreview.getByRole('list', { name: '恢复差异' }).getByRole('listitem')).toHaveText([
+    '新增：历史字段（ext_old）',
+    '移除：服务联系人（ext_contact）',
+    '移除：服务区域（ext_region）',
+  ]);
+  await restorePreview.getByRole('button', { name: '取消' }).click();
+  await expect(restorePreview).toBeHidden();
+  expect(draft.publishedRevisionId).toBe('123');
+  await page.getByRole('button', { name: '预览恢复影响' }).click();
   await page.getByRole('button', { name: '确认恢复此版本' }).click();
   await expect(page.getByText('历史版本已恢复为当前发布版本。')).toBeVisible();
   await expect(page.getByText('当前发布版本：122')).toBeVisible();
