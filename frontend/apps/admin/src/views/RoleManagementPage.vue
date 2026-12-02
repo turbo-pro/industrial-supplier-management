@@ -15,6 +15,9 @@ const detail = ref<components['schemas']['RoleGrants']>();
 const selectedId = ref('');
 const busy = ref(false);
 const loading = ref(false);
+const detailLoading = ref(false);
+const detailError = ref('');
+let detailRequest = 0;
 const showCreate = ref(false);
 const createForm = reactive({ code: '', name: '' });
 const roleName = ref('');
@@ -60,13 +63,25 @@ async function loadRoles(preferredId = selectedId.value) {
 }
 
 async function selectRole(id: string) {
+  const request = ++detailRequest;
   selectedId.value = id;
   detail.value = undefined;
+  detailError.value = '';
+  detailLoading.value = !!id;
   if (!id) return;
-  const { data, error } = await session.client.GET('/access/roles/{id}/grants', { params: { path: { id } } });
-  if (error) { ElMessage.error(error.error.message); return; }
-  detail.value = data.data;
-  resetForm(data.data);
+  try {
+    const { data, error } = await session.client.GET('/access/roles/{id}/grants', { params: { path: { id } } });
+    if (request !== detailRequest) return;
+    if (error) throw new Error(error.error.message);
+    detail.value = data.data;
+    resetForm(data.data);
+  } catch (error) {
+    if (request === detailRequest) {
+      detailError.value = error instanceof Error ? error.message : '角色授权加载失败';
+    }
+  } finally {
+    if (request === detailRequest) detailLoading.value = false;
+  }
 }
 
 async function createRole() {
@@ -125,9 +140,9 @@ async function saveGrants() {
     ElMessage.warning('仅组织集合范围需填写组织 ID，且至少填写一个'); return;
   }
   const navigationWarning = navigationPermissionMissing.value ? '当前未授予 iam:menu:view，用户登录后侧栏菜单接口会返回 403。' : '';
-  try { await ElMessageBox.confirm(`授权将整体替换。请核对权限、菜单和每个资源的数据范围；已登录用户的有效权限可能立即变化。${navigationWarning}`, '确认替换角色授权', { type: 'warning' }); }
-  catch { return; }
   busy.value = true;
+  try { await ElMessageBox.confirm(`授权将整体替换。请核对权限、菜单和每个资源的数据范围；已登录用户的有效权限可能立即变化。${navigationWarning}`, '确认替换角色授权', { type: 'warning' }); }
+  catch { busy.value = false; return; }
   try {
     const { error, response } = await session.client.PUT('/access/roles/{id}/grants', {
       params: { path: { id: detail.value.role.id }, header: { 'Idempotency-Key': crypto.randomUUID() } },
@@ -147,16 +162,20 @@ onMounted(() => { void loadRoles(); });
 <template>
   <div class="role-page">
     <div class="page-heading"><div><h1>角色权限</h1><p>按当前租户配置角色；内置角色只读，授权变更需按版本确认。</p></div>
-      <div><el-button :loading="loading" @click="loadRoles()">刷新</el-button><el-button type="primary" :disabled="!canManage" @click="showCreate=true">新建角色</el-button></div>
+      <div><el-button :loading="loading" :disabled="busy || detailLoading" @click="loadRoles()">刷新</el-button><el-button type="primary" :disabled="!canManage || busy || loading" @click="showCreate=true">新建角色</el-button></div>
     </div>
     <div class="role-layout">
       <el-card class="role-list" shadow="never"><template #header>租户角色</template>
-        <el-table :data="roles" v-loading="loading" highlight-current-row @row-click="(row: Role) => selectRole(row.id)">
-          <el-table-column prop="name" label="名称" min-width="140" /><el-table-column prop="code" label="编码" min-width="140" />
+        <el-table :data="roles" v-loading="loading" row-key="id" highlight-current-row :current-row-key="selectedId">
+          <el-table-column label="名称" min-width="140">
+            <template #default="{ row }">
+              <el-button link type="primary" :disabled="busy || loading" @click="selectRole(row.id)">{{ row.name }}</el-button>
+            </template>
+          </el-table-column><el-table-column prop="code" label="编码" min-width="140" />
           <el-table-column label="类型" width="90"><template #default="{row}">{{row.builtIn?'内置':'自定义'}}</template></el-table-column>
         </el-table>
       </el-card>
-      <el-card class="role-detail" shadow="never" v-loading="loading"><template #header>{{selectedRole?.name || '选择角色'}}</template>
+      <el-card class="role-detail" shadow="never" v-loading="loading || detailLoading"><template #header>{{selectedRole?.name || '选择角色'}}</template>
         <template v-if="detail">
           <el-alert v-if="!canManage" type="info" :closable="false" title="当前账号仅可查看角色授权" />
           <el-alert v-if="detail.role.builtIn" type="info" :closable="false" title="内置角色不可修改授权" />
@@ -177,7 +196,11 @@ onMounted(() => { void loadRoles(); });
             <el-button type="primary" :loading="busy" :disabled="!editable||scopes.length===0" @click="saveGrants">保存授权</el-button>
           </el-form>
         </template>
-        <el-empty v-else description="请选择角色查看授权" />
+        <div v-else-if="detailError" role="alert">
+          <el-alert type="error" title="角色授权读取失败" :description="detailError" :closable="false" />
+          <el-button class="retry-detail" @click="selectRole(selectedId)">重试读取授权</el-button>
+        </div>
+        <el-empty v-else-if="!detailLoading && !loading" description="请选择角色查看授权" />
       </el-card>
     </div>
     <el-dialog v-model="showCreate" title="新建租户角色" width="480px"><el-form label-position="top"><el-form-item label="角色编码"><el-input v-model="createForm.code" placeholder="例如 QUALITY_REVIEWER" /></el-form-item><el-form-item label="角色名称"><el-input v-model="createForm.name" maxlength="100" /></el-form-item></el-form><template #footer><el-button @click="showCreate=false">取消</el-button><el-button type="primary" :loading="busy" @click="createRole">创建</el-button></template></el-dialog>
@@ -185,5 +208,6 @@ onMounted(() => { void loadRoles(); });
 </template>
 
 <style scoped>
+.retry-detail { margin-top: 12px; }
 .role-page{padding:24px;max-width:1600px;margin:auto}.page-heading{display:flex;justify-content:space-between;gap:20px;align-items:start;margin-bottom:20px}.page-heading h1{margin:0 0 6px;font-size:24px}.page-heading p,.help{color:#657580;font-size:13px}.role-layout{display:grid;grid-template-columns:minmax(330px,40%) minmax(500px,1fr);gap:16px}.role-form{padding-top:12px}.inline-field{display:flex;width:100%;gap:8px}.inline-field .el-input{flex:1}.section-title{display:flex;align-items:center;gap:12px;font-weight:600;margin:8px 0}.scope-row{display:grid;grid-template-columns:1.2fr 1fr 1.2fr auto;gap:8px;margin-bottom:8px}@media(max-width:1000px){.role-layout{grid-template-columns:1fr}.scope-row{grid-template-columns:1fr 1fr}.page-heading{flex-wrap:wrap}}
 </style>

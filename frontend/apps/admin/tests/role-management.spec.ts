@@ -7,6 +7,8 @@ test('tenant role page creates a role and replaces grants with the displayed ver
       dataScopes: [{ resourceCode: 'supplier:master', scopeType: 'NONE', organizationIds: [] }] }],
   ]);
   let savedGrant: any;
+  let releaseDelayedGrants: (() => void) | undefined;
+  let failSiteGrants = false;
   const ok = (data: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
   await page.addInitScript(() => {
     sessionStorage.setItem('ism.admin.accessToken', 'role-token');
@@ -35,7 +37,16 @@ test('tenant role page creates a role and replaces grants with the displayed ver
       return route.fulfill(ok(role));
     }
     const detail = path.match(/^\/api\/access\/roles\/(\d+)\/grants$/);
-    if (detail && method === 'GET') return route.fulfill(ok({ role: roles.find(role => role.id === detail[1]), ...grants.get(detail[1]) }));
+    if (detail && method === 'GET') {
+      if (detail[1] === '42' && roles.length > 1) {
+        await new Promise<void>(resolve => { releaseDelayedGrants = resolve; });
+      }
+      if (detail[1] === '43' && failSiteGrants) {
+        failSiteGrants = false;
+        return route.fulfill({ status: 503, json: { error: { message: '服务暂不可用' } } });
+      }
+      return route.fulfill(ok({ role: roles.find(role => role.id === detail[1]), ...grants.get(detail[1]) }));
+    }
     if (detail && method === 'PUT') {
       expect(route.request().headers()['idempotency-key']).toBeTruthy();
       savedGrant = route.request().postDataJSON();
@@ -73,6 +84,20 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   expect(savedGrant).toMatchObject({ version: 0, permissionCodes: [], menuCodes: [],
     dataScopes: [{ resourceCode: 'supplier:master', scopeType: 'ORGANIZATION_SET', organizationIds: ['100'] }] });
   await expect(page.getByText('场站审核').first()).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '角色名称' })).toHaveValue('场站审核');
+  await page.getByRole('button', { name: '质量审核' }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => !!releaseDelayedGrants).toBe(true);
+  failSiteGrants = true;
+  await page.getByRole('button', { name: '场站审核' }).click();
+  await expect(page.getByText('角色授权读取失败')).toBeVisible();
+  await expect(page.getByRole('button', { name: '保存授权' })).toHaveCount(0);
+  await page.getByRole('button', { name: '重试读取授权' }).click();
+  await expect(page.getByRole('textbox', { name: '角色名称' })).toHaveValue('场站审核');
+  const staleResponse = page.waitForResponse('**/api/access/roles/42/grants');
+  releaseDelayedGrants!();
+  await (await staleResponse).finished();
+  await expect(page.getByRole('textbox', { name: '角色名称' })).toHaveValue('场站审核');
 });
 
 test('view-only role account cannot open mutation controls', async ({ page }) => {
@@ -101,7 +126,7 @@ test('view-only role account cannot open mutation controls', async ({ page }) =>
   await page.goto('/system/roles');
   await expect(page.getByText('当前账号仅可查看角色授权')).toBeVisible();
   await expect(page.getByRole('button', { name: '新建角色' })).toBeDisabled();
-  await page.getByRole('cell', { name: '只读审核' }).click();
+  await page.getByRole('button', { name: '只读审核' }).click();
   await expect(page.getByText('当前角色缺少 iam:menu:view')).toBeVisible();
   await expect(page.getByRole('button', { name: '保存名称' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '新增资源' })).toBeDisabled();
