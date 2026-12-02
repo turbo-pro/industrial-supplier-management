@@ -43,10 +43,25 @@ test(`supplier detail respects canEdit=${canEdit}, conflict=${conflict}`, async 
     return;
   }
   await section.getByRole('button', { name: '编辑扩展字段' }).click();
+  const regionInput = section.getByRole('textbox', { name: '服务区域' });
+  await section.getByRole('button', { name: '保存扩展字段' }).click();
+  await expect(regionInput).toBeFocused();
+  await expect(section.getByText('请填写此字段')).toBeVisible();
+  if (!conflict) {
+    await regionInput.fill('待放弃的修改');
+    await section.getByRole('button', { name: '取消', exact: true }).click();
+    await page.getByRole('button', { name: '继续编辑' }).click();
+    await expect(page.getByRole('button', { name: '放弃修改' })).toBeHidden();
+    await expect(regionInput).toHaveValue('待放弃的修改');
+    await section.getByRole('button', { name: '取消', exact: true }).click();
+    await page.getByRole('button', { name: '放弃修改' }).click();
+    await section.getByRole('button', { name: '编辑扩展字段' }).click();
+    await expect(regionInput).toBeEmpty();
+  }
   await section.getByRole('textbox', { name: '服务区域' }).fill('华东');
   await section.getByRole('button', { name: '保存扩展字段' }).click();
   if (conflict) {
-    await expect(section.getByRole('alert')).toContainText('当前输入已保留');
+    await expect(section.getByRole('alert').filter({ hasText: '当前输入已保留' })).toBeVisible();
     await expect(section.getByRole('textbox', { name: '服务区域' })).toHaveValue('华东');
     await expect(section.getByRole('button', { name: '保存扩展字段' })).toBeDisabled();
     await section.getByRole('button', { name: '查看最新值' }).click();

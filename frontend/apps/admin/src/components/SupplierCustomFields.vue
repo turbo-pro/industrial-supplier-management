@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
+import { ElMessageBox } from 'element-plus';
 import type { paths } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
@@ -10,6 +11,8 @@ const session = useSessionStore();
 const snapshot = ref<Snapshot>();
 const values = ref<Record<string, string>>({});
 const editing = ref(false);
+const attempted = ref(false);
+const fieldSection = ref<HTMLElement>();
 const busy = ref(false);
 const error = ref('');
 const notice = ref('');
@@ -40,6 +43,7 @@ async function load() {
 function edit() {
   values.value = { ...snapshot.value?.values };
   editing.value = true;
+  attempted.value = false;
   notice.value = '';
   error.value = '';
 }
@@ -87,9 +91,34 @@ function cancelEdit() {
   void load();
 }
 
+async function confirmCancel() {
+  if (busy.value) return;
+  const current = snapshot.value;
+  const changed = current?.fields.some(field =>
+    (values.value[field.code] ?? '') !== (current.values[field.code] ?? ''));
+  if (changed) {
+    try {
+      await ElMessageBox.confirm('取消后，当前未保存的扩展字段修改将丢失。', '放弃扩展字段修改？', {
+        type: 'warning', confirmButtonText: '放弃修改', cancelButtonText: '继续编辑',
+      });
+    } catch {
+      return;
+    }
+    if (snapshot.value !== current) return;
+  }
+  cancelEdit();
+}
+
 async function save() {
   const current = snapshot.value;
   if (busy.value || conflict.value || !current?.revisionId) return;
+  attempted.value = true;
+  const missing = current.fields.find(field => field.required && !values.value[field.code]?.trim());
+  if (missing) {
+    await nextTick();
+    fieldSection.value?.querySelector<HTMLInputElement>(`#supplier-edit-${missing.code}`)?.focus();
+    return;
+  }
   const request = ++sequence;
   const id = props.supplierId;
   busy.value = true;
@@ -135,7 +164,7 @@ watch(() => props.version, version => {
 </script>
 
 <template>
-  <section class="supplier-custom-fields" aria-label="供应商扩展字段">
+  <section ref="fieldSection" class="supplier-custom-fields" aria-label="供应商扩展字段">
     <h3>扩展字段</h3>
     <p v-if="busy && !snapshot" role="status">正在读取扩展字段…</p>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
@@ -145,8 +174,9 @@ watch(() => props.version, version => {
       <p v-if="snapshot.revisionId">字段版本：{{ snapshot.revisionId }}</p>
       <p v-if="!snapshot.fields.length">暂无已发布的扩展字段</p>
       <el-form v-else-if="editing" label-position="top" :disabled="busy" @submit.prevent="save">
-        <el-form-item v-for="field in snapshot.fields" :key="field.code" :label="field.label" :required="field.required">
-          <el-input v-model="values[field.code]" :aria-label="field.label" maxlength="500" />
+        <el-form-item v-for="field in snapshot.fields" :key="field.code" :label="field.label" :required="field.required"
+          :error="attempted && field.required && !values[field.code]?.trim() ? '请填写此字段' : undefined">
+          <el-input :id="`supplier-edit-${field.code}`" v-model="values[field.code]" :aria-label="field.label" maxlength="500" />
         </el-form-item>
         <template v-if="conflict">
           <el-button :loading="busy" @click="reviewLatest">查看最新值</el-button>
@@ -160,7 +190,7 @@ watch(() => props.version, version => {
             <p v-else>字段版本或编辑权限已变化，请取消后重新打开。</p>
           </section>
         </template>
-        <el-button :disabled="busy" @click="cancelEdit">取消</el-button>
+        <el-button :disabled="busy" @click="confirmCancel">取消</el-button>
         <el-button type="primary" native-type="submit" :disabled="conflict" :loading="busy">保存扩展字段</el-button>
       </el-form>
       <template v-else>
