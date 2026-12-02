@@ -87,6 +87,22 @@ test('tenant user page creates and disables a member with versioned request', as
   await page.getByRole('button', { name: '登录系统' }).click();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ism.admin.accessToken'))).toBe('user-token');
   await page.goto('/system/users');
+  const member = page.getByRole('row').filter({ hasText: 'member' }).first();
+  await member.locator('.el-checkbox').click();
+  await expect(page.getByText('已选择 1 个账号', { exact: false })).toBeVisible();
+  await page.getByRole('textbox', { name: '筛选用户名或姓名' }).fill('ADMIN');
+  await expect(member).toHaveCount(0);
+  await expect(page.getByText('已选择 0 个账号', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: '批量停用', exact: true })).toBeDisabled();
+  await page.getByRole('combobox', { name: '筛选角色' }).press('ArrowDown');
+  await page.getByRole('option', { name: '普通成员', exact: true }).click();
+  await expect(page.getByText('没有符合条件的账号')).toBeVisible();
+  await page.getByRole('textbox', { name: '筛选用户名或姓名' }).fill('成员');
+  await expect(member).toBeVisible();
+  await page.screenshot({ path: '../../../output/user-management/filters.png' });
+  await page.getByRole('button', { name: '重置筛选' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'admin' })).toBeVisible();
+
   await expect(page.getByText('用户管理', { exact: true }).first()).toBeVisible();
   const adminRow = page.getByRole('row').filter({ hasText: 'admin' });
   await expect(adminRow.getByRole('button', { name: '停用' })).toBeDisabled();
@@ -119,8 +135,8 @@ test('tenant user page creates and disables a member with versioned request', as
   await expect(page.getByRole('row').filter({ hasText: 'member' })).toContainText('停用');
   await expect(page.getByRole('row').filter({ hasText: 'member' })).toContainText('未锁定');
   await page.getByRole('button', { name: '新建用户' }).click();
-  await page.getByRole('textbox', { name: '用户名' }).fill('newmember');
-  await page.getByRole('textbox', { name: '姓名' }).fill('新成员');
+  await page.getByRole('textbox', { name: '用户名', exact: true }).fill('newmember');
+  await page.getByRole('textbox', { name: '姓名', exact: true }).fill('新成员');
   await page.getByRole('textbox', { name: '初始密码' }).fill('Initial#Pass123');
   await page.getByRole('combobox', { name: '主组织' }).click();
   await page.getByText('总部', { exact: true }).last().click();

@@ -9,6 +9,26 @@ const session = useSessionStore();
 const users = ref<components['schemas']['AccessUser'][]>([]);
 const selectedRows = ref<components['schemas']['AccessUser'][]>([]);
 const roles = ref<components['schemas']['Role'][]>([]);
+type UserStatus = components['schemas']['AccessUser']['status'];
+const statusLabels: Record<UserStatus, string> = { ACTIVE: '启用', SUSPENDED: '暂停', DISABLED: '停用' };
+const filters = reactive({ keyword: '', status: undefined as UserStatus | undefined, roleId: undefined as string | undefined });
+const userTable = ref<{ clearSelection: () => void }>();
+const visibleUsers = computed(() => {
+  const term = filters.keyword.trim().toLowerCase();
+  return users.value.filter(user => (!term || user.username.toLowerCase().includes(term)
+    || user.displayName.toLowerCase().includes(term))
+    && (!filters.status || user.status === filters.status)
+    && (!filters.roleId || user.roleIds.includes(filters.roleId)));
+});
+watch(filters, () => {
+  selectedRows.value = [];
+  userTable.value?.clearSelection();
+}, { flush: 'sync' });
+
+function resetFilters() {
+  Object.assign(filters, { keyword: '', status: undefined, roleId: undefined });
+}
+
 const loading = ref(false);
 const saving = ref(false);
 const showCreate = ref(false);
@@ -268,14 +288,31 @@ onMounted(load);
 <template>
   <div class="page">
     <div class="page-heading"><div><h1>用户管理</h1><p>账号状态由后端按租户、权限和版本校验；不能停用自己或最后一名有效租户管理员。</p></div><div><el-button :loading="loading" @click="load">刷新</el-button><el-button type="primary" @click="showCreate=true">新建用户</el-button></div></div>
+    <el-form label-position="top" class="user-filters" @submit.prevent>
+      <el-form-item label="用户名或姓名">
+        <el-input v-model="filters.keyword" aria-label="筛选用户名或姓名" clearable maxlength="100" />
+      </el-form-item>
+      <el-form-item label="账号状态">
+        <el-select v-model="filters.status" clearable aria-label="筛选账号状态" placeholder="全部状态">
+          <el-option v-for="(label, value) in statusLabels" :key="value" :label="label" :value="value" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="角色">
+        <el-select v-model="filters.roleId" clearable filterable aria-label="筛选角色" placeholder="全部角色">
+          <el-option v-for="role in roles" :key="role.id" :label="role.name" :value="role.id" />
+        </el-select>
+      </el-form-item>
+      <el-button :disabled="!filters.keyword && !filters.status && !filters.roleId" @click="resetFilters">重置筛选</el-button>
+    </el-form>
+    <p v-if="!loading && users.length" role="status">显示 {{ visibleUsers.length }} / {{ users.length }} 个账号</p>
     <div class="batch-actions"><span>已选择 {{selectedRows.length}} 个账号（单次最多 100 个）</span><el-button :disabled="saving||!selectedRows.some(user=>user.status==='ACTIVE')" @click="batchStatus('DISABLED')">批量停用</el-button><el-button :disabled="saving||!selectedRows.some(user=>user.status==='DISABLED')" @click="batchStatus('ACTIVE')">批量恢复</el-button><BatchUserRoles :users="selectedRows" :roles="roles" :busy="saving || loading" @changed="load"/></div>
     <el-card shadow="never" v-loading="loading">
-      <el-table :data="users" row-key="id" @selection-change="(rows: components['schemas']['AccessUser'][]) => selectedRows=rows">
+      <el-table ref="userTable" :data="visibleUsers" :empty-text="users.length ? '没有符合条件的账号' : '暂无账号'" row-key="id" @selection-change="(rows: components['schemas']['AccessUser'][]) => selectedRows=rows">
         <el-table-column type="selection" width="48" :selectable="(row: components['schemas']['AccessUser']) => row.id!==session.actorId"/>
         <el-table-column prop="username" label="用户名" min-width="180"/>
         <el-table-column prop="displayName" label="姓名" min-width="180"/>
         <el-table-column label="角色" min-width="220"><template #default="{row}">{{row.roleIds.map(roleName).join('、') || '未分配'}}</template></el-table-column>
-        <el-table-column label="状态" width="120"><template #default="{row}"><el-tag :type="row.status==='ACTIVE'?'success':'info'">{{row.status==='ACTIVE'?'启用':'停用'}}</el-tag></template></el-table-column>
+        <el-table-column label="状态" width="120"><template #default="{row}"><el-tag :type="row.status==='ACTIVE'?'success':'info'">{{ statusLabels[row.status as UserStatus] }}</el-tag></template></el-table-column>
         <el-table-column label="登录锁" min-width="170"><template #default="{row}"><el-tag v-if="row.manualLocked" type="danger">手工锁定</el-tag><el-tag v-else-if="row.automaticLockedUntil" type="warning">临时锁定</el-tag><span v-else>未锁定</span><div v-if="row.manualLocked&&row.manualLockReason" class="muted">{{row.manualLockReason}}</div></template></el-table-column>
         <el-table-column label="首次改密" width="120"><template #default="{row}">{{row.passwordChangeRequired?'待完成':'已完成'}}</template></el-table-column>
         <el-table-column label="操作" width="370"><template #default="{row}"><el-button link :disabled="saving||roles.length===0" @click="openRoles(row)">编辑角色</el-button><el-button link :disabled="saving||!canReset||row.id===session.actorId" @click="openReset(row)">重置密码</el-button><el-button link :disabled="saving||!canReset||row.id===session.actorId" @click="openLock(row)">{{row.manualLocked||row.automaticLockedUntil?'解锁登录':'锁定登录'}}</el-button><el-button link :type="row.status==='ACTIVE'?'danger':'primary'" :disabled="saving||row.id===session.actorId" @click="changeStatus(row)">{{row.status==='ACTIVE'?'停用':'恢复'}}</el-button></template></el-table-column>
@@ -321,6 +358,9 @@ onMounted(load);
 </template>
 
 <style scoped>
+.user-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.user-filters .el-form-item { margin: 0; width: min(100%, 210px); }
+.user-filters .el-select { width: 100%; }
 .batch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
 .role-impact-preview { margin: 16px 0; padding: 16px; border: 1px solid #d3e1e4; border-radius: 8px; background: #f7fafb; }
 .role-impact-preview p { margin: 8px 0; line-height: 1.5; overflow-wrap: anywhere; }
