@@ -45,6 +45,30 @@ const scopes = ref<ScopeForm[]>([]);
 const selectedRole = computed(() => roles.value.find(role => role.id === selectedId.value));
 const canManage = computed(() => catalog.value?.canManage === true);
 const editable = computed(() => canManage.value && !!detail.value && detail.value.role.status === 'ACTIVE' && !detail.value.role.builtIn);
+const hasUnsavedChanges = computed(() => {
+  const saved = detail.value;
+  if (!editable.value || !saved) return false;
+  return roleName.value.trim() !== saved.role.name
+    || JSON.stringify(permissionCodes.value) !== JSON.stringify(saved.permissionCodes)
+    || JSON.stringify(menuCodes.value) !== JSON.stringify(saved.menuCodes)
+    || JSON.stringify(scopes.value) !== JSON.stringify(saved.dataScopes.map(row => ({
+      resourceCode: row.resourceCode, scopeType: row.scopeType, organizationIds: row.organizationIds,
+    })));
+});
+
+async function withDiscardConfirmation(action: () => void | Promise<void>) {
+  if (hasUnsavedChanges.value) {
+    try {
+      await ElMessageBox.confirm('继续操作会丢弃当前角色尚未保存的修改。', '放弃未保存的修改？', {
+        type: 'warning', confirmButtonText: '放弃修改', cancelButtonText: '继续编辑',
+      });
+    } catch {
+      return;
+    }
+  }
+  await action();
+}
+
 const navigationPermissionMissing = computed(() => menuCodes.value.length > 0 && !permissionCodes.value.includes('iam:menu:view'));
 const permissionLabel = (code: string) => {
   const row = catalog.value?.permissions.find(item => item.code === code);
@@ -180,7 +204,7 @@ onMounted(() => { void loadRoles(); });
 <template>
   <div class="role-page">
     <div class="page-heading"><div><h1>角色权限</h1><p>按当前租户配置角色；内置角色只读，授权变更需按版本确认。</p></div>
-      <div><el-button :loading="loading" :disabled="busy || detailLoading" @click="loadRoles()">刷新</el-button><el-button type="primary" :disabled="!canManage || busy || loading" @click="showCreate=true">新建角色</el-button></div>
+      <div><el-button :loading="loading" :disabled="busy || detailLoading" @click="withDiscardConfirmation(() => loadRoles())">刷新</el-button><el-button type="primary" :disabled="!canManage || busy || loading" @click="withDiscardConfirmation(() => { showCreate = true; })">新建角色</el-button></div>
     </div>
     <div class="role-layout">
       <el-card class="role-list" shadow="never"><template #header>租户角色</template>
@@ -207,7 +231,7 @@ onMounted(() => { void loadRoles(); });
           </template>
           <el-table-column label="名称" min-width="140">
             <template #default="{ row }">
-              <el-button link type="primary" :disabled="busy || loading" @click="selectRole(row.id)">{{ row.name }}</el-button>
+              <el-button link type="primary" :disabled="busy || loading" @click="withDiscardConfirmation(() => selectRole(row.id))">{{ row.name }}</el-button>
             </template>
           </el-table-column><el-table-column prop="code" label="编码" min-width="140" />
           <el-table-column label="类型" width="90"><template #default="{row}">{{row.builtIn?'内置':'自定义'}}</template></el-table-column>
@@ -217,6 +241,7 @@ onMounted(() => { void loadRoles(); });
         <template v-if="detail">
           <el-alert v-if="!canManage" type="info" :closable="false" title="当前账号仅可查看角色授权" />
           <el-alert v-if="detail.role.builtIn" type="info" :closable="false" title="内置角色不可修改授权" />
+          <el-alert v-if="hasUnsavedChanges" type="warning" :closable="false" title="当前角色有未保存的修改" />
           <el-form label-position="top" class="role-form">
             <el-form-item label="角色编码"><el-input :model-value="detail.role.code" disabled /></el-form-item>
             <el-form-item label="角色名称"><div class="inline-field"><el-input v-model="roleName" :disabled="!editable||busy" maxlength="100" /><el-button :disabled="!editable||busy" @click="saveName">保存名称</el-button></div></el-form-item>

@@ -85,8 +85,16 @@ test('tenant role page creates a role and replaces grants with the displayed ver
     dataScopes: [{ resourceCode: 'supplier:master', scopeType: 'ORGANIZATION_SET', organizationIds: ['100'] }] });
   await expect(page.getByText('场站审核').first()).toBeVisible();
   await expect(page.getByRole('textbox', { name: '角色名称', exact: true })).toHaveValue('场站审核');
+  const nameInput = page.getByRole('textbox', { name: '角色名称', exact: true });
+  await nameInput.fill('待保存的场站审核');
+  await expect(page.getByText('当前角色有未保存的修改')).toBeVisible();
+  await page.getByRole('button', { name: '质量审核' }).click();
+  await page.getByRole('button', { name: '继续编辑' }).click();
+  await expect(page.getByRole('button', { name: '放弃修改' })).toBeHidden();
+  await expect(nameInput).toHaveValue('待保存的场站审核');
   await page.getByRole('button', { name: '质量审核' }).focus();
   await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: '放弃修改' }).click();
   await expect.poll(() => !!releaseDelayedGrants).toBe(true);
   failSiteGrants = true;
   await page.getByRole('button', { name: '场站审核' }).click();
