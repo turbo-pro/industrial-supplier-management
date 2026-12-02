@@ -7,7 +7,14 @@ import { useSessionStore } from '../stores/session';
 type Role = components['schemas']['Role'];
 type ScopeType = components['schemas']['DataScopeGrant']['scopeType'];
 type ScopeForm = { resourceCode: string; scopeType: ScopeType; organizationIds: string[] };
-const scopeTypes: ScopeType[] = ['TENANT_ALL', 'ORGANIZATION_SET', 'PROJECT_SET', 'OWNED', 'CREATED', 'NONE'];
+const scopeLabels: Record<ScopeType, string> = {
+  TENANT_ALL: '全租户',
+  ORGANIZATION_SET: '指定组织',
+  PROJECT_SET: '项目集合（暂无项目可配置）',
+  OWNED: '本人负责',
+  CREATED: '本人创建',
+  NONE: '无数据权限',
+};
 const session = useSessionStore();
 const roles = ref<Role[]>([]);
 const roleKeyword = ref('');
@@ -283,10 +290,24 @@ onMounted(() => { void loadRoles(); });
             <el-alert v-if="navigationPermissionMissing" type="warning" :closable="false" title="当前角色缺少 iam:menu:view；即使配置了菜单代码，登录后的侧栏菜单接口仍会返回 403。" />
             <div class="section-title">数据范围 <el-button link type="primary" :disabled="!editable||busy" @click="scopes.push({resourceCode:'',scopeType:'NONE',organizationIds:[]})">新增资源</el-button></div>
             <div v-for="(scope,index) in scopes" :key="index" class="scope-row">
-              <el-select v-model="scope.resourceCode" filterable :disabled="!editable||busy" placeholder="资源代码"><el-option v-for="code in catalog?.resourceCodes || []" :key="code" :label="code" :value="code" /></el-select>
-              <el-select v-model="scope.scopeType" :disabled="!editable||busy" placeholder="范围类型" @change="(type: ScopeType) => { if (type !== 'ORGANIZATION_SET') scope.organizationIds = []; }"><el-option v-for="type in scopeTypes" :key="type" :label="type" :value="type" /></el-select>
-              <el-select v-model="scope.organizationIds" multiple filterable collapse-tags :disabled="!editable||busy||scope.scopeType!=='ORGANIZATION_SET'" placeholder="选择有效组织"><el-option v-for="org in catalog?.organizations || []" :key="org.id" :label="`${org.name}（${org.code}）`" :value="org.id" /></el-select>
-              <el-button :disabled="!editable||busy" @click="scopes.splice(index,1)">移除</el-button>
+              <el-form-item label="业务资源">
+                <el-select v-model="scope.resourceCode" filterable :disabled="!editable || busy" placeholder="请选择资源">
+                  <el-option v-for="code in catalog?.resourceCodes || []" :key="code" :label="code" :value="code" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="范围类型">
+                <el-select v-model="scope.scopeType" :disabled="!editable || busy"
+                  @change="(type: ScopeType) => { if (type !== 'ORGANIZATION_SET') scope.organizationIds = []; }">
+                  <el-option v-for="(label, type) in scopeLabels" :key="type" :label="label" :value="type" />
+                </el-select>
+              </el-form-item>
+              <el-form-item v-if="scope.scopeType === 'ORGANIZATION_SET'" label="授权组织" required>
+                <el-select v-model="scope.organizationIds" multiple filterable collapse-tags
+                  :disabled="!editable || busy" placeholder="请选择有效组织">
+                  <el-option v-for="org in catalog?.organizations || []" :key="org.id" :label="`${org.name}（${org.code}）`" :value="org.id" />
+                </el-select>
+              </el-form-item>
+              <el-button class="scope-remove" :disabled="!editable || busy" @click="scopes.splice(index, 1)">移除</el-button>
             </div>
             <p class="help">数据范围为授权原始配置；实际可见数据仍由各业务接口复核。组织集合仅可选择当前租户有效组织。</p>
             <el-button type="primary" :loading="busy" :disabled="!editable || versionConflict || scopes.length === 0" @click="saveGrants">保存授权</el-button>
@@ -307,6 +328,8 @@ onMounted(() => { void loadRoles(); });
 .role-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
 .role-filter-actions { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .role-filter-actions .el-button + .el-button { margin-left: 0; }
+.scope-row .el-form-item { min-width: 0; margin-bottom: 0; }
+.scope-remove { align-self: end; justify-self: start; grid-column: -2 / -1; }
 .role-conflict { margin-top: 12px; }
 .retry-detail { margin-top: 12px; }
 .role-page{padding:24px;max-width:1600px;margin:auto}.page-heading{display:flex;justify-content:space-between;gap:20px;align-items:start;margin-bottom:20px}.page-heading h1{margin:0 0 6px;font-size:24px}.page-heading p,.help{color:#657580;font-size:13px}.role-layout{display:grid;grid-template-columns:minmax(330px,40%) minmax(500px,1fr);gap:16px}.role-form{padding-top:12px}.inline-field{display:flex;width:100%;gap:8px}.inline-field .el-input{flex:1}.section-title{display:flex;align-items:center;gap:12px;font-weight:600;margin:8px 0}.scope-row{display:grid;grid-template-columns:1.2fr 1fr 1.2fr auto;gap:8px;margin-bottom:8px}@media(max-width:1000px){.role-layout{grid-template-columns:1fr}.scope-row{grid-template-columns:1fr 1fr}.page-heading{flex-wrap:wrap}}

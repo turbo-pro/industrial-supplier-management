@@ -87,11 +87,13 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   await page.getByRole('dialog', { name: '新建租户角色' }).getByRole('button', { name: '创建' }).click();
   await expect(page.getByText('场站审核').first()).toBeVisible();
   await page.getByRole('button', { name: '新增资源' }).click();
-  await page.locator('.scope-row').first().getByRole('combobox').first().click();
+  const scopeRow = page.locator('.scope-row').first();
+  await expect(scopeRow.getByRole('combobox', { name: '授权组织' })).toHaveCount(0);
+  await scopeRow.getByRole('combobox', { name: '业务资源' }).press('ArrowDown');
   await page.getByRole('option', { name: 'supplier:master' }).click();
-  await page.locator('.scope-row').first().locator('.el-select').nth(1).click();
-  await page.getByRole('option', { name: 'ORGANIZATION_SET' }).click();
-  await page.locator('.scope-row').first().locator('.el-select').nth(2).click();
+  await scopeRow.getByRole('combobox', { name: '范围类型' }).press('ArrowDown');
+  await page.getByRole('option', { name: '指定组织', exact: true }).click();
+  await scopeRow.getByRole('combobox', { name: '授权组织' }).press('ArrowDown');
   await page.getByRole('option', { name: '总部（HQ）' }).click();
   const nameField = page.getByRole('textbox', { name: '角色名称', exact: true });
   await nameField.fill('场站审核（更新）');
