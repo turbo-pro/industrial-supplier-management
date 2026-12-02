@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 test('saves a supplier field and previews it before publishing', async ({ page }) => {
   const draft = { version: 0, fields: [], publishedRevisionId: '121' as string | null };
   let failComparison = true;
+  let publishConflict = true;
+  let rejectedPublishKey: string | undefined;
   await page.addInitScript(() => {
     sessionStorage.setItem('ism.admin.accessToken', 'test-token');
     sessionStorage.setItem('ism.admin.actorId', '1');
@@ -24,14 +26,22 @@ test('saves a supplier field and previews it before publishing', async ({ page }
       draft.version = 1;
     }
     if (path.endsWith('/supplier-form-configuration/publish')) {
-      expect(route.request().postDataJSON()).toEqual({ version: 1 });
-      expect(route.request().headers()['idempotency-key']).toBeTruthy();
-      draft.version = 2;
+      expect(route.request().postDataJSON()).toEqual({ version: draft.version });
+      const key = route.request().headers()['idempotency-key'];
+      expect(key).toBeTruthy();
+      if (publishConflict) {
+        publishConflict = false;
+        rejectedPublishKey = key;
+        draft.version++;
+        return route.fulfill({ status: 409, json: { error: { message: '配置版本冲突' } } });
+      }
+      expect(key).not.toBe(rejectedPublishKey);
+      draft.version++;
       draft.publishedRevisionId = '123';
     }
     if (path.endsWith('/supplier-form-configuration/restore')) {
-      expect(route.request().postDataJSON()).toEqual({ version: 2, revisionId: '122' });
-      draft.version = 3;
+      expect(route.request().postDataJSON()).toEqual({ version: 3, revisionId: '122' });
+      draft.version = 4;
       draft.publishedRevisionId = '122';
     }
     const data = path.endsWith('/history') ? { revisionIds: ['123', '122'], hasNext: false }
@@ -80,6 +90,13 @@ test('saves a supplier field and previews it before publishing', async ({ page }
     '移除：旧字段（ext_removed）',
   ]);
   expect(draft.publishedRevisionId).toBe('121');
+  await page.getByRole('button', { name: '确认发布' }).click();
+  await expect(page.getByText('配置版本已变化')).toBeVisible();
+  await expect(page.getByRole('button', { name: '预览并发布' })).toBeDisabled();
+  expect(draft.publishedRevisionId).toBe('121');
+  await page.getByRole('button', { name: '读取最新配置' }).click();
+  await expect(page.getByText('配置版本已变化')).toBeHidden();
+  await page.getByRole('button', { name: '预览并发布' }).click();
   await page.getByRole('button', { name: '确认发布' }).click();
   await expect(page.getByText('字段版本已发布。')).toBeVisible();
   await expect(page.getByText('当前发布版本：123')).toBeVisible();

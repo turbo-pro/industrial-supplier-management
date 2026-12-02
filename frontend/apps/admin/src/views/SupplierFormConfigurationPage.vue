@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
@@ -34,7 +35,7 @@ const previewChanges = computed(() => {
 });
 
 async function openPreview(action: 'publish' | 'restore') {
-  if (busy.value || previewLoading.value || dirty.value) return;
+  if (busy.value || versionConflict.value || previewLoading.value || dirty.value) return;
   if (action === 'restore' && (!historical.value || historical.value.id === revision.value)) return;
   previewAction.value = action;
   preview.value = true;
@@ -61,6 +62,7 @@ async function openPreview(action: 'publish' | 'restore') {
 }
 
 const error = ref('');
+const versionConflict = ref(false);
 const notice = ref('');
 const dirty = computed(() => JSON.stringify(fields.value) !== JSON.stringify(saved.value));
 const validationAttempted = ref(false);
@@ -145,8 +147,21 @@ async function inspect(id: string) {
   }
 }
 
+async function reloadAfterConflict() {
+  if (dirty.value) {
+    try {
+      await ElMessageBox.confirm('读取最新配置会替换当前未保存的草稿。', '放弃本地修改？', {
+        type: 'warning', confirmButtonText: '读取最新配置', cancelButtonText: '保留草稿',
+      });
+    } catch {
+      return;
+    }
+  }
+  await run('load');
+}
+
 async function run(action: 'load' | 'save' | 'publish' | 'restore') {
-  if (busy.value || (action !== 'load' && version.value === undefined)) return;
+  if (busy.value || (action !== 'load' && (versionConflict.value || version.value === undefined))) return;
   if ((action === 'publish' || action === 'restore')
     && (!preview.value || previewAction.value !== action || !publishedFields.value || dirty.value)) return;
   busy.value = true;
@@ -165,6 +180,12 @@ async function run(action: 'load' | 'save' | 'publish' | 'restore') {
       : action === 'save' ? await session.client.PUT('/supplier-form-configuration/draft', { params, body: draft })
       : action === 'restore' ? await session.client.POST('/supplier-form-configuration/restore', { params, body: restore })
       : await session.client.POST('/supplier-form-configuration/publish', { params, body: { version: draft.version } });
+    if (action !== 'load' && result.response.status === 409) {
+      versionConflict.value = true;
+      preview.value = false;
+      historyOpen.value = false;
+      return;
+    }
     if (result.error || !result.data?.data) {
       error.value = result.error?.error.message ?? '读取配置结果失败，请重试。';
       return;
@@ -175,6 +196,7 @@ async function run(action: 'load' | 'save' | 'publish' | 'restore') {
     fields.value = copy(configuration.fields);
     saved.value = copy(configuration.fields);
     validationAttempted.value = false;
+    versionConflict.value = false;
     preview.value = false;
     attempt = undefined;
     if (action === 'save') notice.value = '草稿已保存。';
@@ -198,6 +220,10 @@ onMounted(() => run('load'));
     <p>供应商档案 · 当前发布版本：{{ revision ?? '尚未发布' }}</p>
     <p v-if="busy" role="status">正在处理…</p>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
+    <div v-if="versionConflict" class="conflict-recovery">
+      <el-alert title="配置版本已变化" description="请读取最新配置并重新核对后提交。" type="warning" :closable="false" />
+      <el-button :loading="busy" @click="reloadAfterConflict">读取最新配置</el-button>
+    </div>
     <p v-if="notice" role="status">{{ notice }}</p>
     <el-button v-if="version === undefined" :disabled="busy" @click="run('load')">重试读取配置</el-button>
     <template v-else>
@@ -235,8 +261,8 @@ onMounted(() => run('load'));
       <div class="actions">
         <el-button :disabled="busy" @click="openHistory()">发布历史</el-button>
         <el-button :disabled="busy || fields.length >= 30" @click="fields.push({ code: '', label: '', required: false })">新增文本字段</el-button>
-        <el-button :disabled="busy || !dirty" @click="saveDraft">保存草稿</el-button>
-        <el-button type="primary" :disabled="busy || dirty" @click="openPreview('publish')">预览并发布</el-button>
+        <el-button :disabled="busy || versionConflict || !dirty" @click="saveDraft">保存草稿</el-button>
+        <el-button type="primary" :disabled="busy || versionConflict || dirty" @click="openPreview('publish')">预览并发布</el-button>
       </div>
       <p v-if="dirty">保存修改后可以预览并发布。</p>
     </template>
@@ -261,7 +287,7 @@ onMounted(() => run('load'));
         <ul v-else><li v-for="field in historical.fields" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
         <p>恢复后，新建供应商采用此版本。已保存档案继续使用各自版本。</p>
         <p v-if="dirty">请先保存草稿，再恢复发布版本。</p>
-        <el-button type="primary" :disabled="dirty || historical.id === revision" @click="openPreview('restore')">预览恢复影响</el-button>
+        <el-button type="primary" :disabled="versionConflict || dirty || historical.id === revision" @click="openPreview('restore')">预览恢复影响</el-button>
       </section>
     </el-dialog>
     <el-dialog v-model="preview" append-to-body :title="previewAction === 'restore' ? `预览恢复版本 ${historical?.id}` : '预览供应商档案字段'" width="min(520px, calc(100vw - 32px))"
@@ -291,6 +317,7 @@ onMounted(() => run('load'));
 
 <style scoped>
 .supplier-form { min-width: 0; max-width: 860px; }
+.conflict-recovery .el-button { margin-block: 8px; }
 .field-row { margin-bottom: 12px; }
 .field-actions { margin-top: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
