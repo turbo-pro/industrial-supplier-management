@@ -58,6 +58,14 @@ async page => {
  await editSite.getByRole('button',{name:'保存场站',exact:true}).click();
  await management.getByRole('row').filter({hasText:'BROWSER-SITE-NEW'}).getByText('浏览器场站更新',{exact:true}).waitFor();
  await management.screenshot({path:'output/playwright/site-project/site-edited.png',fullPage:true});
+ await management.getByRole('button',{name:'查看场站 浏览器场站更新 的详情',exact:true}).click();
+ const siteDetails=management.getByRole('dialog',{name:'场站详情',exact:true});
+ await siteDetails.getByRole('button',{name:'新增下级部门',exact:true}).click();
+ const department=management.getByRole('dialog',{name:'新增下级部门',exact:true});
+ await department.getByRole('textbox',{name:'新增部门编码'}).fill('BROWSER-QC');
+ await department.getByRole('textbox',{name:'新增部门名称'}).fill('浏览器质检部门');
+ await department.getByRole('button',{name:'保存部门',exact:true}).click();
+ await siteDetails.getByText('浏览器质检部门（BROWSER-QC） · 有效',{exact:true}).waitFor();
  await management.close();
 
 }

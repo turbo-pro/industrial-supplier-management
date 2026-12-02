@@ -28,6 +28,12 @@ class SiteProjectBrowserFixture extends SiteProjectSupport {
                 """, Long.class, f.tenant())).isEqualTo(f.headquarters());
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action='ORGANIZATION_CREATE'
+                """, Integer.class, f.tenant())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM iam_organization child JOIN iam_organization parent
+                  ON child.tenant_id=parent.tenant_id AND child.parent_id=parent.id
+                WHERE child.tenant_id=? AND child.organization_code='BROWSER-QC'
+                  AND child.organization_type='DEPARTMENT' AND parent.organization_code='BROWSER-SITE-NEW'
                 """, Integer.class, f.tenant())).isOne();
         assertThat(jdbc.queryForObject("SELECT status FROM iam_organization WHERE tenant_id=? AND id=?",
                 String.class,f.tenant(),f.second())).isEqualTo("DISABLED");

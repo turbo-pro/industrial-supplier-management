@@ -45,6 +45,7 @@ let attemptKey = '';
 
 const parents = ref<{ id: string; label: string }[]>([]);
 const createOpen = ref(false);
+const departmentParent = ref<Site>();
 const creating = ref(false);
 const createError = ref('');
 const editTarget = ref<Site>();
@@ -62,6 +63,7 @@ function collectParents(nodes: Organization[], path: string[] = []): { id: strin
 }
 
 function openCreate() {
+  departmentParent.value = undefined;
   editTarget.value = undefined;
   Object.assign(draft, { parentId: parents.value.length === 1 ? parents.value[0].id : '', code: '', name: '', sortOrder: 0 });
   createError.value = '';
@@ -72,6 +74,7 @@ function openCreate() {
 }
 
 function openEdit(site: Site) {
+  departmentParent.value = undefined;
   editTarget.value = site;
   Object.assign(draft, { code: site.code, name: site.name, sortOrder: site.sortOrder });
   createError.value = '';
@@ -81,17 +84,26 @@ function openEdit(site: Site) {
   createOpen.value = true;
 }
 
+function openDepartmentCreate(site: Site) {
+  if (site.status !== 'ACTIVE') return;
+  detailOpen.value = false;
+  openCreate();
+  departmentParent.value = site;
+  draft.parentId = site.id;
+}
+
 async function saveSite() {
   if (creating.value || editConflict.value) return;
   const target = editTarget.value;
+  const parentSite = departmentParent.value;
   const body = { parentId: draft.parentId, code: draft.code.trim().toUpperCase(), name: draft.name.trim(),
-    type: 'SITE' as const, sortOrder: 0 };
+    type: parentSite ? 'DEPARTMENT' as const : 'SITE' as const, sortOrder: 0 };
   if (target && (!body.name || !Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 2147483647)) {
     createError.value = '请输入场站名称和非负整数排序值。';
     return;
   }
-  if (!target && (!parents.value.some(parent => parent.id === body.parentId) || !body.name || !/^[A-Z][A-Z0-9_-]{1,63}$/.test(body.code))) {
-    createError.value = '请选择归属组织，填写场站名称及有效编码。';
+  if (!target && (!(parentSite ? sites.value.some(site => site.id === body.parentId && site.status === 'ACTIVE') : parents.value.some(parent => parent.id === body.parentId)) || !body.name || !/^[A-Z][A-Z0-9_-]{1,63}$/.test(body.code))) {
+    createError.value = parentSite ? '请填写部门名称及有效编码。' : '请选择归属组织，填写场站名称及有效编码。';
     return;
   }
   const update = target && { name: body.name, sortOrder: draft.sortOrder, version: target.version };
@@ -114,8 +126,12 @@ async function saveSite() {
     }
     createOpen.value = false;
     resetFilters();
-    notice.value = `已${target ? '更新' : '新增'}场站「${result.data.data.name}」。`;
+    notice.value = `已${target ? '更新' : '新增'}${parentSite ? '部门' : '场站'}「${result.data.data.name}」。`;
     await load();
+    if (parentSite && request + 1 === generation) {
+      const refreshed = sites.value.find(site => site.id === parentSite.id);
+      if (refreshed) openDetail(refreshed);
+    }
   } catch {
     if (request === generation) createError.value = '未收到保存结果，请重试。';
   } finally {
@@ -310,24 +326,26 @@ watch(() => session.accessToken, () => {
           <router-link v-if="detailSite?.status === 'DISABLED' && showProjectHistory" :to="historyRoute(detailSite.id)">
             查看历史项目
           </router-link>
+          <el-button v-if="detailSite?.status === 'ACTIVE'" @click="openDepartmentCreate(detailSite)">新增下级部门</el-button>
           <el-button @click="detailOpen = false">关闭详情</el-button>
         </div>
       </template>
     </el-dialog>
-    <el-dialog v-model="createOpen" append-to-body :title="editTarget ? '编辑场站' : '新增场站'" width="min(480px, calc(100vw - 32px))"
+    <el-dialog v-model="createOpen" append-to-body :title="departmentParent ? '新增下级部门' : editTarget ? '编辑场站' : '新增场站'" width="min(480px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!creating" :show-close="!creating">
       <el-alert v-if="createError" :title="createError" type="error" :closable="false" />
       <el-form label-position="top" :disabled="creating" @submit.prevent="saveSite">
-        <el-form-item v-if="!editTarget" label="归属组织" required>
+        <p v-if="departmentParent">归属场站：{{ departmentParent.name }}（{{ departmentParent.code }}）</p>
+        <el-form-item v-if="!editTarget && !departmentParent" label="归属组织" required>
           <el-select v-model="draft.parentId" aria-label="新增场站归属组织" placeholder="请选择总部或子公司" filterable>
             <el-option v-for="parent in parents" :key="parent.id" :label="parent.label" :value="parent.id" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="!editTarget" label="场站编码" required>
-          <el-input v-model="draft.code" aria-label="新增场站编码" maxlength="64" placeholder="例如 SITE-02" />
+        <el-form-item v-if="!editTarget" :label="departmentParent ? '部门编码' : '场站编码'" required>
+          <el-input v-model="draft.code" :aria-label="departmentParent ? '新增部门编码' : '新增场站编码'" maxlength="64" placeholder="例如 SITE-02" />
         </el-form-item>
-        <el-form-item label="场站名称" required>
-          <el-input v-model="draft.name" :aria-label="editTarget ? '编辑场站名称' : '新增场站名称'" maxlength="200" />
+        <el-form-item :label="departmentParent ? '部门名称' : '场站名称'" required>
+          <el-input v-model="draft.name" :aria-label="departmentParent ? '新增部门名称' : editTarget ? '编辑场站名称' : '新增场站名称'" maxlength="200" />
         </el-form-item>
         <el-form-item v-if="editTarget" label="排序">
           <el-input-number v-model="draft.sortOrder" aria-label="场站排序" :min="0" :max="2147483647" :precision="0" />
@@ -340,7 +358,7 @@ watch(() => session.accessToken, () => {
           </div>
         </template>
         <el-button :disabled="creating" @click="createOpen = false">取消</el-button>
-        <el-button type="primary" native-type="submit" :disabled="editConflict" :loading="creating">保存场站</el-button>
+        <el-button type="primary" native-type="submit" :disabled="editConflict" :loading="creating">{{ departmentParent ? '保存部门' : '保存场站' }}</el-button>
       </el-form>
     </el-dialog>
     <el-dialog v-model="dialog" append-to-body title="确认停用场站" width="min(480px, calc(100vw - 32px))"

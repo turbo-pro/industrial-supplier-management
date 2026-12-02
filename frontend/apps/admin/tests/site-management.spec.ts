@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('场站停用 requires confirmation and refreshes the row', async ({ page }) => {
   let created = false;
-  const newSite = { id: '13', code: 'SITE-02', name: '二号场站', type: 'SITE', status: 'ACTIVE', version: 0, sortOrder: 0, children: [] };
+  const newSite = { id: '13', code: 'SITE-02', name: '二号场站', type: 'SITE', status: 'ACTIVE', version: 0, sortOrder: 0, children: [] as object[] };
   let disabled = false;
   let version = 3;
   let previousKey: string | undefined;
@@ -36,6 +36,14 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
       data = { items: [], total: 0, page: 0, size: 20 };
     }
     if (url.pathname === '/api/organizations' && route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      if (body.type === 'DEPARTMENT') {
+        expect(body).toEqual({ parentId: '13', name: '质检部门', code: 'QC', type: 'DEPARTMENT', sortOrder: 0 });
+        expect(route.request().headers()['idempotency-key']).toBeTruthy();
+        const department = { ...body, id: '14', status: 'ACTIVE', version: 0, children: [] };
+        newSite.children.push(department);
+        return route.fulfill({ json: { success: true, data: department } });
+      }
       expect(route.request().postDataJSON()).toEqual({ parentId: '1', name: '二号场站', code: 'SITE-02', type: 'SITE', sortOrder: 0 });
       expect(route.request().headers()['idempotency-key']).toBeTruthy();
       created = true;
@@ -143,4 +151,13 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await edit.screenshot({ path: '../../../output/site-management/edit.png' });
   await edit.getByRole('button', { name: '保存场站', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'SITE-02' })).toContainText('二号场站新名称');
+  await page.getByRole('button', { name: '查看场站 二号场站新名称 的详情', exact: true }).click();
+  await details.getByRole('button', { name: '新增下级部门' }).click();
+  const departmentForm = page.getByRole('dialog', { name: '新增下级部门', exact: true });
+  await expect(departmentForm).toContainText('归属场站：二号场站新名称（SITE-02）');
+  await departmentForm.getByRole('textbox', { name: '新增部门编码' }).fill('QC');
+  await departmentForm.getByRole('textbox', { name: '新增部门名称' }).fill('质检部门');
+  await departmentForm.getByRole('button', { name: '保存部门' }).click();
+  await expect(details.getByRole('list', { name: '直属下级组织' })).toContainText('质检部门（QC） · 有效');
+  await details.screenshot({ path: '../../../output/site-management/department.png' });
 });

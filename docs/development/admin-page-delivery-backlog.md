@@ -57,3 +57,5 @@
 第 01 项场站编辑冲突恢复。遇到 409 后保留输入并暂停保存，读取最新名称、排序和版本。用户确认保留修改时，只合并本次已变更字段，再基于最新版本提交。模拟 Chrome 1/1 验证保留名称、采用他人更新的排序和版本，以及保存回显；管理端构建通过。证据见 output/site-management/edit-conflict-ui.log 和 edit-conflict-build.log。无迁移，回退前端提交即可。
 
 第 01 项场站详情。场站列表可查看名称、编码、归属、状态、排序及直属下级组织状态。停用场站详情沿用已受权的历史项目入口。模拟 Chrome 1/1 覆盖有效场站详情、停用后状态、历史跳转与返回；管理端构建通过。证据见 output/site-management/details-ui.log、details-build.log 和 details.png。无迁移，回退前端提交即可。
+
+第 01 项直属部门增量。有效场站详情提供新增下级部门，固定当前场站为上级，复用组织创建、权限和幂等校验。保存后刷新并回到详情。模拟 Chrome 1/1、管理端构建及真实 Chrome/隔离 MySQL 1/1 通过，核对部门类型和父子关系。证据见 output/playwright/site-project-e2e-1796223645273/database-assertions.txt。无迁移，回退页面与验收代码即可保留已创建组织。
