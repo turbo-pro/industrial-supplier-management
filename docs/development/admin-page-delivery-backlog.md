@@ -65,3 +65,5 @@
 第 01 项直属部门编辑。有效场站详情可编辑有效直属部门的名称和排序，复用组织更新、幂等和版本冲突处理，保存后回到原场站详情。模拟 Chrome、管理端构建、真实 Chrome 与隔离 MySQL 通过，核对名称、排序、版本和原父子关系。证据见 output/playwright/site-project-e2e-1796224079932/database-assertions.txt。无迁移，回退页面和验收提交即可。
 
 第 04 项账号筛选增量。用户管理支持用户名或姓名、状态和角色组合筛选，显示匹配数量，变更条件即清空批量勾选。沿用受权用户列表，无接口或迁移变化。模拟 Chrome 1/1 覆盖隐藏项清选、组合筛选和重置，并复验原批量流程；构建通过。证据见 output/user-management/filter-ui-final.log 和 filter-build.log。回退前端提交即可。
+
+第 04 项账号详情。用户管理新增只读详情，使用受权用户列表中已有的角色、账号状态、首次改密及登录锁信息。模拟 Chrome 验证详情展示及返回列表，原账号操作回归通过，管理端构建通过。证据见 output/user-management/detail-ui.log、detail-build.log 和 detail.png。无接口或迁移变化，回退页面提交即可。

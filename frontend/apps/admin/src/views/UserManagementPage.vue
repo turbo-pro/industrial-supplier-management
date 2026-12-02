@@ -31,6 +31,22 @@ function resetFilters() {
 
 const loading = ref(false);
 const saving = ref(false);
+const detailOpen = ref(false);
+const detailId = ref<string>();
+const detailUser = computed(() => users.value.find(user => user.id === detailId.value));
+function openDetail(userId: string) {
+  detailId.value = userId;
+  detailOpen.value = true;
+}
+watch(() => session.accessToken, () => {
+  detailOpen.value = false;
+  detailId.value = undefined;
+});
+function displayLockUntil(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false });
+}
+
 const showCreate = ref(false);
 const showRoles = ref(false);
 const showReset = ref(false);
@@ -315,9 +331,29 @@ onMounted(load);
         <el-table-column label="状态" width="120"><template #default="{row}"><el-tag :type="row.status==='ACTIVE'?'success':'info'">{{ statusLabels[row.status as UserStatus] }}</el-tag></template></el-table-column>
         <el-table-column label="登录锁" min-width="170"><template #default="{row}"><el-tag v-if="row.manualLocked" type="danger">手工锁定</el-tag><el-tag v-else-if="row.automaticLockedUntil" type="warning">临时锁定</el-tag><span v-else>未锁定</span><div v-if="row.manualLocked&&row.manualLockReason" class="muted">{{row.manualLockReason}}</div></template></el-table-column>
         <el-table-column label="首次改密" width="120"><template #default="{row}">{{row.passwordChangeRequired?'待完成':'已完成'}}</template></el-table-column>
-        <el-table-column label="操作" width="370"><template #default="{row}"><el-button link :disabled="saving||roles.length===0" @click="openRoles(row)">编辑角色</el-button><el-button link :disabled="saving||!canReset||row.id===session.actorId" @click="openReset(row)">重置密码</el-button><el-button link :disabled="saving||!canReset||row.id===session.actorId" @click="openLock(row)">{{row.manualLocked||row.automaticLockedUntil?'解锁登录':'锁定登录'}}</el-button><el-button link :type="row.status==='ACTIVE'?'danger':'primary'" :disabled="saving||row.id===session.actorId" @click="changeStatus(row)">{{row.status==='ACTIVE'?'停用':'恢复'}}</el-button></template></el-table-column>
+        <el-table-column label="操作" width="420"><template #default="{row}"><el-button link type="primary" :aria-label="`查看账号 ${row.username} 的详情`" @click="openDetail(row.id)">详情</el-button><el-button link :disabled="saving||roles.length===0" @click="openRoles(row)">编辑角色</el-button><el-button link :disabled="saving||!canReset||row.id===session.actorId" @click="openReset(row)">重置密码</el-button><el-button link :disabled="saving||!canReset||row.id===session.actorId" @click="openLock(row)">{{row.manualLocked||row.automaticLockedUntil?'解锁登录':'锁定登录'}}</el-button><el-button link :type="row.status==='ACTIVE'?'danger':'primary'" :disabled="saving||row.id===session.actorId" @click="changeStatus(row)">{{row.status==='ACTIVE'?'停用':'恢复'}}</el-button></template></el-table-column>
       </el-table>
     </el-card>
+    <el-dialog v-model="detailOpen" append-to-body title="账号详情" width="min(520px, calc(100vw - 32px))">
+      <el-descriptions v-if="detailUser" :column="1" border>
+        <el-descriptions-item label="用户名">{{ detailUser.username }}</el-descriptions-item>
+        <el-descriptions-item label="姓名">{{ detailUser.displayName }}</el-descriptions-item>
+        <el-descriptions-item label="账号状态">{{ statusLabels[detailUser.status] }}</el-descriptions-item>
+        <el-descriptions-item label="已分配角色">{{ detailUser.roleIds.map(roleName).join('、') || '未分配' }}</el-descriptions-item>
+        <el-descriptions-item label="首次改密">{{ detailUser.passwordChangeRequired ? '待完成' : '已完成' }}</el-descriptions-item>
+        <el-descriptions-item label="登录锁">
+          {{ detailUser.manualLocked ? '手工锁定' : detailUser.automaticLockedUntil ? '临时锁定' : '未锁定' }}
+        </el-descriptions-item>
+        <el-descriptions-item v-if="detailUser.manualLocked && detailUser.manualLockReason" label="手工锁定原因">
+          {{ detailUser.manualLockReason }}
+        </el-descriptions-item>
+        <el-descriptions-item v-if="detailUser.automaticLockedUntil" label="临时锁定截止">
+          {{ displayLockUntil(detailUser.automaticLockedUntil) }}
+        </el-descriptions-item>
+      </el-descriptions>
+      <p v-else>账号信息不可用，请关闭后刷新列表。</p>
+      <template #footer><el-button @click="detailOpen = false">关闭详情</el-button></template>
+    </el-dialog>
     <el-dialog v-model="showCreate" title="新建租户用户" width="560px" @closed="form.initialPassword=''">
       <el-alert title="初始密码仅用于首次登录，创建后须修改；请通过安全渠道交付，不要在消息或日志中明文传播。" type="info" :closable="false"/>
       <el-form label-position="top" style="margin-top:16px">
@@ -358,6 +394,7 @@ onMounted(load);
 </template>
 
 <style scoped>
+.el-descriptions { overflow-wrap: anywhere; }
 .user-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
 .user-filters .el-form-item { margin: 0; width: min(100%, 210px); }
 .user-filters .el-select { width: 100%; }

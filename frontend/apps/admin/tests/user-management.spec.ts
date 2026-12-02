@@ -87,6 +87,14 @@ test('tenant user page creates and disables a member with versioned request', as
   await page.getByRole('button', { name: '登录系统' }).click();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ism.admin.accessToken'))).toBe('user-token');
   await page.goto('/system/users');
+  await page.getByRole('button', { name: '查看账号 member 的详情', exact: true }).click();
+  const accountDetail = page.getByRole('dialog', { name: '账号详情' });
+  await expect(accountDetail).toContainText('普通成员');
+  await expect(accountDetail).toContainText('未锁定');
+  await expect(accountDetail).toContainText('已完成');
+  await accountDetail.screenshot({ path: '../../../output/user-management/detail.png' });
+  await accountDetail.getByRole('button', { name: '关闭详情' }).click();
+
   const member = page.getByRole('row').filter({ hasText: 'member' }).first();
   await member.locator('.el-checkbox').click();
   await expect(page.getByText('已选择 1 个账号', { exact: false })).toBeVisible();
