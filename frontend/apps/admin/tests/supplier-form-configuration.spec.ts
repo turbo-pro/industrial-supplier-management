@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 test('saves a supplier field and previews it before publishing', async ({ page }) => {
   const draft = { version: 0, fields: [], publishedRevisionId: '121' as string | null };
   let failComparison = true;
+  let failHistoryPage = true;
+  let failHistoryVersion = true;
   let publishConflict = true;
   let rejectedPublishKey: string | undefined;
   await page.addInitScript(() => {
@@ -11,6 +13,15 @@ test('saves a supplier field and previews it before publishing', async ({ page }
   });
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
+    const historyPage = new URL(route.request().url()).searchParams.get('page');
+    if (path.endsWith('/history') && historyPage === '1' && failHistoryPage) {
+      failHistoryPage = false;
+      return route.fulfill({ status: 503, json: { error: { message: '下一页暂不可用' } } });
+    }
+    if (path.endsWith('/history/122') && failHistoryVersion) {
+      failHistoryVersion = false;
+      return route.fulfill({ status: 503, json: { error: { message: '版本详情暂不可用' } } });
+    }
     if (path.endsWith('/history/121') && failComparison) {
       failComparison = false;
       return route.fulfill({ status: 503, json: { error: { message: '暂时无法读取发布版本' } } });
@@ -44,7 +55,7 @@ test('saves a supplier field and previews it before publishing', async ({ page }
       draft.version = 4;
       draft.publishedRevisionId = '122';
     }
-    const data = path.endsWith('/history') ? { revisionIds: ['123', '122'], hasNext: false }
+    const data = path.endsWith('/history') ? historyPage === '1' ? { revisionIds: ['122'], hasNext: false } : { revisionIds: ['123'], hasNext: true }
       : path.endsWith('/history/121') ? { id: '121', fields: [
         { code: 'ext_region', label: '旧区域', required: true },
         { code: 'ext_removed', label: '旧字段', required: false },
@@ -102,7 +113,13 @@ test('saves a supplier field and previews it before publishing', async ({ page }
   await expect(page.getByText('当前发布版本：123')).toBeVisible();
   await page.screenshot({ path: '../../../output/supplier-custom-fields/configuration.png' });
   await page.getByRole('button', { name: '发布历史' }).click();
+  await page.getByRole('button', { name: '下一页' }).click();
+  await expect(page.getByText('下一页暂不可用')).toBeVisible();
+  await expect(page.getByRole('button', { name: '查看版本 123' })).toBeVisible();
+  await page.getByRole('button', { name: '重试读取历史' }).click();
   await page.getByRole('button', { name: '查看版本 122' }).click();
+  await expect(page.getByText('版本详情暂不可用')).toBeVisible();
+  await page.getByRole('button', { name: '重试读取历史' }).click();
   await expect(page.getByRole('dialog', { name: '发布历史' })).toContainText('历史字段（必填）');
   expect(draft.publishedRevisionId).toBe('123');
   await page.screenshot({ path: '../../../output/supplier-custom-fields/history.png' });

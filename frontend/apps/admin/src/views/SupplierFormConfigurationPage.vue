@@ -103,6 +103,7 @@ const hasNext = ref(false);
 const historical = ref<{ id: string; fields: Field[] }>();
 const historyBusy = ref(false);
 const historyError = ref('');
+const retryHistory = ref<() => Promise<void>>();
 
 function moveField(index: number, direction: -1 | 1) {
   const target = index + direction;
@@ -112,10 +113,11 @@ function moveField(index: number, direction: -1 | 1) {
 }
 
 async function openHistory(page = 0) {
+  if (historyBusy.value || busy.value) return;
   historyOpen.value = true;
   historyBusy.value = true;
   historyError.value = '';
-  historyIds.value = [];
+  retryHistory.value = undefined;
   historical.value = undefined;
   try {
     const result = await session.client.GET('/supplier-form-configuration/history', { params: { query: { page } } });
@@ -125,23 +127,26 @@ async function openHistory(page = 0) {
     historyPage.value = page;
   } catch (e) {
     historyError.value = e instanceof Error ? e.message : '发布历史读取失败';
-    hasNext.value = false;
+    retryHistory.value = () => openHistory(page);
   } finally {
     historyBusy.value = false;
   }
 }
 
 async function inspect(id: string) {
+  if (historyBusy.value || busy.value) return;
   historyBusy.value = true;
   historical.value = undefined;
   error.value = '';
   historyError.value = '';
+  retryHistory.value = undefined;
   try {
     const result = await session.client.GET('/supplier-form-configuration/history/{id}', { params: { path: { id } } });
     if (result.error || !result.data?.data) throw new Error(result.error?.error.message ?? '版本读取失败');
     historical.value = result.data.data;
   } catch (e) {
     historyError.value = e instanceof Error ? e.message : '版本读取失败';
+    retryHistory.value = () => inspect(id);
   } finally {
     historyBusy.value = false;
   }
@@ -267,9 +272,10 @@ onMounted(() => run('load'));
       <p v-if="dirty">保存修改后可以预览并发布。</p>
     </template>
     <el-dialog v-model="historyOpen" append-to-body title="发布历史" width="min(560px, calc(100vw - 32px))"
-      :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
+      :close-on-click-modal="false" :close-on-press-escape="!busy && !historyBusy" :show-close="!busy && !historyBusy">
       <p v-if="historyBusy" role="status">正在读取版本…</p>
       <el-alert v-if="historyError || error" :title="historyError || error" type="error" :closable="false" />
+      <el-button v-if="retryHistory" :disabled="historyBusy || busy" @click="retryHistory?.()">重试读取历史</el-button>
       <p v-if="!historyBusy && !historyError && !historyIds.length">暂无已发布版本。</p>
       <ul v-else>
         <li v-for="id in historyIds" :key="id">

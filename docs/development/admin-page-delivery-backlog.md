@@ -89,3 +89,5 @@
 第 02 项历史恢复差异。发布历史中选择目标版本后，管理员可预览与当前发布版本的字段差异、新建档案影响及恢复后的字段顺序，取消可返回历史。比较读取失败可以重试。Chrome 模拟接口 1/1 覆盖差异、取消不提交、确认恢复，以及发布回归；管理端构建通过。证据见 output/supplier-form-restore-preview-ui.log 和 supplier-form-restore-preview-build.log。沿用既有版本及幂等契约，无迁移，可回退页面和验收提交。
 
 第 02 项版本冲突恢复。保存、发布或恢复收到 409 后暂停提交并提供读取最新配置入口，未保存草稿需明确确认才会被替换。读取完成后重新预览并使用最新版本提交。Chrome 模拟接口 1/1 覆盖发布冲突、刷新、重新预览与幂等键更新；管理端构建通过。证据见 output/supplier-form-conflict-ui.log 和 supplier-form-conflict-build.log。沿用既有接口和迁移，可回退本次页面和验收提交。
+
+第 02 项发布历史读取恢复。翻页失败保留上一页已加载的版本列表，读取详情失败保留列表并清空旧详情；重试使用原页码或版本。Chrome 模拟接口 1/1 验证分页、详情两类失败及重试，回归恢复预览和确认；管理端构建通过。证据见 output/supplier-form-history-retry-ui.log 和 supplier-form-history-retry-build.log。沿用现有接口，无迁移，可回退页面及验收提交。
