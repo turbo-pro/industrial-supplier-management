@@ -147,6 +147,10 @@ async function createRole() {
   finally { busy.value = false; }
 }
 
+function applySavedRole(role: Role) {
+  roles.value = roles.value.map(row => row.id === role.id ? role : row);
+}
+
 async function saveName() {
   if (!editable.value || !detail.value) return;
   const name = roleName.value.trim();
@@ -158,7 +162,10 @@ async function saveName() {
       body: { name, version: detail.value.role.version },
     });
     if (error) throw new Error(response.status === 409 ? '角色已被修改，请刷新后重试' : error.error.message);
-    await loadRoles(data.data.id);
+    const role = data.data;
+    detail.value = { ...detail.value, role };
+    applySavedRole(role);
+    roleName.value = role.name;
     ElMessage.success('角色名称已更新');
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : '保存失败'); }
   finally { busy.value = false; }
@@ -186,13 +193,18 @@ async function saveGrants() {
   try { await ElMessageBox.confirm(`授权将整体替换。请核对权限、菜单和每个资源的数据范围；已登录用户的有效权限可能立即变化。${navigationWarning}`, '确认替换角色授权', { type: 'warning' }); }
   catch { busy.value = false; return; }
   try {
-    const { error, response } = await session.client.PUT('/access/roles/{id}/grants', {
+    const { data, error, response } = await session.client.PUT('/access/roles/{id}/grants', {
       params: { path: { id: detail.value.role.id }, header: { 'Idempotency-Key': crypto.randomUUID() } },
       body: { version: detail.value.role.version, permissionCodes: permissionCodes.value,
         menuCodes: menuCodes.value, dataScopes },
     });
     if (error) throw new Error(response.status === 409 ? '角色授权版本已变化，请刷新并重新核对' : error.error.message);
-    await loadRoles(detail.value.role.id);
+    const role = data.data;
+    detail.value = {
+      role, permissionCodes: [...permissionCodes.value], menuCodes: [...menuCodes.value],
+      dataScopes: dataScopes.map(row => ({ ...row, organizationIds: [...row.organizationIds] })),
+    };
+    applySavedRole(role);
     ElMessage.success('角色授权已更新');
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : '授权失败'); }
   finally { busy.value = false; }
