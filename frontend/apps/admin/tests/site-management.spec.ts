@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('场站停用 requires confirmation and refreshes the row', async ({ page }) => {
   let created = false;
-  const newSite = { id: '13', code: 'SITE-02', name: '二号场站', type: 'SITE', status: 'ACTIVE', version: 0, sortOrder: 0, children: [] as object[] };
+  const newSite = { id: '13', code: 'SITE-02', name: '二号场站', type: 'SITE', status: 'ACTIVE', version: 0, sortOrder: 0, children: [] as { id: string; status: string }[] };
   let disabled = false;
   let version = 3;
   let previousKey: string | undefined;
@@ -61,6 +61,13 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
       newSite.name = '二号场站新名称';
       newSite.version = 2;
       data = newSite;
+    }
+    if (url.pathname === '/api/organizations/14') {
+      expect(route.request().method()).toBe('DELETE');
+      expect(url.searchParams.get('version')).toBe('0');
+      expect(route.request().headers()['idempotency-key']).toBeTruthy();
+      newSite.children[0].status = 'DISABLED';
+      data = null;
     }
     if (url.pathname === '/api/organizations/11') {
       expect(route.request().method()).toBe('DELETE');
@@ -160,4 +167,11 @@ test('场站停用 requires confirmation and refreshes the row', async ({ page }
   await departmentForm.getByRole('button', { name: '保存部门' }).click();
   await expect(details.getByRole('list', { name: '直属下级组织' })).toContainText('质检部门（QC） · 有效');
   await details.screenshot({ path: '../../../output/site-management/department.png' });
+  await details.getByRole('button', { name: '停用部门 质检部门' }).click();
+  const disableDepartment = page.getByRole('dialog', { name: '确认停用部门' });
+  await expect(disableDepartment).toContainText('部门编码：QC · 归属组织：二号场站新名称');
+  await disableDepartment.getByRole('button', { name: '确认停用', exact: true }).click();
+  await expect(details.getByRole('list', { name: '直属下级组织' })).toContainText('质检部门（QC） · 已停用');
+  await expect(details.getByRole('button', { name: '停用部门 质检部门' })).toHaveCount(0);
+  await details.screenshot({ path: '../../../output/site-management/department-disabled.png' });
 });

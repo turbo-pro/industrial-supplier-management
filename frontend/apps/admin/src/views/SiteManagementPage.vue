@@ -39,6 +39,8 @@ const notice = ref('');
 const dialog = ref(false);
 const needsRefresh = ref(false);
 const selected = ref<Site>();
+const disableParentId = ref<string>();
+const disableLabel = computed(() => disableParentId.value ? '部门' : '场站');
 const activeChildren = computed(() => selected.value?.children.filter(child => child.status === 'ACTIVE') ?? []);
 let generation = 0;
 let attemptKey = '';
@@ -201,7 +203,9 @@ async function load() {
   }
 }
 
-function confirm(site: Site) {
+function confirm(site: Site, parent?: Site) {
+  disableParentId.value = parent?.id;
+  if (parent) detailOpen.value = false;
   selected.value = site;
   needsRefresh.value = false;
   attemptKey = crypto.randomUUID();
@@ -213,6 +217,8 @@ function confirm(site: Site) {
 async function disable() {
   if (!selected.value?.parentPath || saving.value || needsRefresh.value || activeChildren.value.length) return;
   const site = selected.value;
+  const parentId = disableParentId.value;
+  const label = disableLabel.value;
   const request = generation;
   saving.value = true;
   error.value = '';
@@ -227,8 +233,12 @@ async function disable() {
       return;
     }
     dialog.value = false;
-    notice.value = `已停用场站「${site.name}」。`;
+    notice.value = `已停用${label}「${site.name}」。`;
     await load();
+    if (parentId && request + 1 === generation) {
+      const parent = sites.value.find(item => item.id === parentId);
+      if (parent) openDetail(parent);
+    }
   } catch {
     if (request === generation) error.value = '未收到停用结果，请重试确认。';
   } finally {
@@ -316,7 +326,10 @@ watch(() => session.accessToken, () => {
         <p v-if="!detailSite.children.length">暂无直属下级组织。</p>
         <ul v-else aria-label="直属下级组织">
           <li v-for="child in detailSite.children" :key="child.id">
-            {{ child.name }}（{{ child.code }}） · {{ child.status === 'ACTIVE' ? '有效' : '已停用' }}
+            <span>{{ child.name }}（{{ child.code }}） · {{ child.status === 'ACTIVE' ? '有效' : '已停用' }}</span>
+            <el-button v-if="detailSite.status === 'ACTIVE' && child.type === 'DEPARTMENT' && child.status === 'ACTIVE'"
+              type="danger" link :aria-label="`停用部门 ${child.name}`"
+              @click="confirm({ ...child, parentPath: detailSite.name }, detailSite)">停用</el-button>
           </li>
         </ul>
       </template>
@@ -361,12 +374,13 @@ watch(() => session.accessToken, () => {
         <el-button type="primary" native-type="submit" :disabled="editConflict" :loading="creating">{{ departmentParent ? '保存部门' : '保存场站' }}</el-button>
       </el-form>
     </el-dialog>
-    <el-dialog v-model="dialog" append-to-body title="确认停用场站" width="min(480px, calc(100vw - 32px))"
+    <el-dialog v-model="dialog" append-to-body :title="`确认停用${disableLabel}`" width="min(480px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
-      <p>场站编码：{{ selected?.code }} · 归属组织：{{ selected?.parentPath || '根级场站' }}</p>
-      <p>停用「{{ selected?.name }}」后，该场站将从可选场站中移除。已有项目仍可按权限在组织项目总览中查看。</p>
+      <p>{{ disableLabel }}编码：{{ selected?.code }} · 归属组织：{{ selected?.parentPath || '根级场站' }}</p>
+      <p v-if="disableLabel === '部门'">确认停用「{{ selected?.name }}」？停用后该部门将显示为已停用。</p>
+      <p v-else>停用「{{ selected?.name }}」后，该场站将从可选场站中移除。已有项目仍可按权限在组织项目总览中查看。</p>
       <template v-if="activeChildren.length">
-        <el-alert title="存在有效下级组织，暂不能停用此场站" type="warning" :closable="false" />
+        <el-alert :title="`存在有效下级组织，暂不能停用此${disableLabel}`" type="warning" :closable="false" />
         <ul aria-label="有效下级组织">
           <li v-for="child in activeChildren" :key="child.id">{{ child.name }}（{{ child.code }}）</li>
         </ul>

@@ -66,6 +66,10 @@ async page => {
  await department.getByRole('textbox',{name:'新增部门名称'}).fill('浏览器质检部门');
  await department.getByRole('button',{name:'保存部门',exact:true}).click();
  await siteDetails.getByText('浏览器质检部门（BROWSER-QC） · 有效',{exact:true}).waitFor();
+ await siteDetails.getByRole('button',{name:'停用部门 浏览器质检部门',exact:true}).click();
+ await management.getByRole('dialog',{name:'确认停用部门',exact:true}).getByRole('button',{name:'确认停用',exact:true}).click();
+ await siteDetails.getByText('浏览器质检部门（BROWSER-QC） · 已停用',{exact:true}).waitFor();
+ await siteDetails.screenshot({path:'output/playwright/site-project/department-disabled.png'});
  await management.close();
 
 }

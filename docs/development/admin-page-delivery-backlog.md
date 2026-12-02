@@ -59,3 +59,5 @@
 第 01 项场站详情。场站列表可查看名称、编码、归属、状态、排序及直属下级组织状态。停用场站详情沿用已受权的历史项目入口。模拟 Chrome 1/1 覆盖有效场站详情、停用后状态、历史跳转与返回；管理端构建通过。证据见 output/site-management/details-ui.log、details-build.log 和 details.png。无迁移，回退前端提交即可。
 
 第 01 项直属部门增量。有效场站详情提供新增下级部门，固定当前场站为上级，复用组织创建、权限和幂等校验。保存后刷新并回到详情。模拟 Chrome 1/1、管理端构建及真实 Chrome/隔离 MySQL 1/1 通过，核对部门类型和父子关系。证据见 output/playwright/site-project-e2e-1796223645273/database-assertions.txt。无迁移，回退页面与验收代码即可保留已创建组织。
+
+第 01 项直属部门停用。有效场站详情可停用有效直属部门，复用下级阻断、版本及幂等校验，成功后刷新并返回详情。模拟 Chrome、构建和真实 Chrome/隔离 MySQL 通过。核对部门状态、版本、父子关系及唯一停用审计，证据见 output/playwright/site-project-e2e-1796223867141/database-assertions.txt。无迁移，回退前端和验收代码即可保留部门状态。
