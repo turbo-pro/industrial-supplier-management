@@ -83,3 +83,5 @@
 第 02 项字段排序。字段与表单支持逐项上移和下移，按调整后的顺序保存草稿并预览发布。沿用配置接口的字段数组和版本校验。模拟 Chrome 1/1 验证键盘调整、边界、请求顺序、预览顺序并回归发布和恢复。管理端构建通过，证据见 output/supplier-form-order-ui.log 和 supplier-form-order-build.log。无迁移，可回退页面和测试，保留已保存配置。
 
 第 02 项草稿校验。保存前校验扩展字段编码格式、重复编码及显示名称。页面展示行内错误和可聚焦摘要，摘要链接可定位输入框。模拟 Chrome 1/1 验证重复编码和空名称拦截、键盘定位及修正后保存、预览、发布和恢复。管理端构建通过。证据见 output/supplier-form-validation-ui.log 和 supplier-form-validation-build.log。沿用服务端校验契约，无迁移，可回退页面及测试。
+
+第 02 项发布差异预览。字段与表单读取当前已发布版本并按字段编码比较，列出新增、移除、名称、必填及位置变化；读取失败可重试，成功读取后才允许发布。Chrome 模拟接口 1/1 覆盖读取失败与重试、差异、顺序及发布和恢复，管理端构建通过。证据见 output/supplier-form-preview-ui.log 和 supplier-form-preview-build.log。沿用现有接口，无迁移，可回退页面及验收提交。

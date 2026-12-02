@@ -11,6 +11,50 @@ const version = ref<number>();
 const revision = ref<string | null>(null);
 const busy = ref(false);
 const preview = ref(false);
+const publishedFields = ref<Field[]>();
+const previewLoading = ref(false);
+const previewError = ref('');
+const publishChanges = computed(() => {
+  const previous = publishedFields.value ?? [];
+  const oldByCode = new Map(previous.map((field, index) => [field.code, { field, index }]));
+  const newCodes = new Set(saved.value.map(field => field.code));
+  const changes = saved.value.flatMap((field, index) => {
+    const old = oldByCode.get(field.code);
+    if (!old) return [`新增：${field.label}（${field.code}）`];
+    const changes: string[] = [];
+    if (old.field.label !== field.label) changes.push(`名称由「${old.field.label}」改为「${field.label}」`);
+    if (old.field.required !== field.required) changes.push(field.required ? '改为必填' : '改为选填');
+    if (old.index !== index) changes.push(`位置 ${old.index + 1} → ${index + 1}`);
+    return changes.length ? [`调整：${field.code} · ${changes.join('、')}`] : [];
+  });
+  return [...changes, ...previous.filter(field => !newCodes.has(field.code))
+    .map(field => `移除：${field.label}（${field.code}）`)];
+});
+
+async function openPreview() {
+  preview.value = true;
+  previewError.value = '';
+  error.value = '';
+  publishedFields.value = undefined;
+  const id = revision.value;
+  if (!id) {
+    publishedFields.value = [];
+    return;
+  }
+  previewLoading.value = true;
+  try {
+    const { data, error } = await session.client.GET('/supplier-form-configuration/history/{id}', {
+      params: { path: { id } },
+    });
+    if (error || !data?.data) throw new Error(error?.error.message ?? '读取当前发布版本失败');
+    publishedFields.value = data.data.fields;
+  } catch (e) {
+    previewError.value = e instanceof Error ? e.message : '读取当前发布版本失败';
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
 const error = ref('');
 const notice = ref('');
 const dirty = computed(() => JSON.stringify(fields.value) !== JSON.stringify(saved.value));
@@ -185,7 +229,7 @@ onMounted(() => run('load'));
         <el-button :disabled="busy" @click="openHistory()">发布历史</el-button>
         <el-button :disabled="busy || fields.length >= 30" @click="fields.push({ code: '', label: '', required: false })">新增文本字段</el-button>
         <el-button :disabled="busy || !dirty" @click="saveDraft">保存草稿</el-button>
-        <el-button type="primary" :disabled="busy || dirty" @click="preview = true">预览并发布</el-button>
+        <el-button type="primary" :disabled="busy || dirty" @click="openPreview">预览并发布</el-button>
       </div>
       <p v-if="dirty">保存修改后可以预览并发布。</p>
     </template>
@@ -214,13 +258,24 @@ onMounted(() => run('load'));
       </section>
     </el-dialog>
     <el-dialog v-model="preview" append-to-body title="预览供应商档案字段" width="min(520px, calc(100vw - 32px))"
-      :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy">
+      :close-on-click-modal="false" :show-close="!busy && !previewLoading" :close-on-press-escape="!busy && !previewLoading">
+      <h3>与当前发布版本的差异</h3>
+      <p v-if="previewLoading" role="status">正在读取当前发布版本…</p>
+      <div v-else-if="previewError">
+        <el-alert :title="previewError" type="error" :closable="false" />
+        <el-button @click="openPreview">重试读取发布版本</el-button>
+      </div>
+      <template v-else>
+        <p v-if="!publishChanges.length">字段配置与当前发布版本一致。</p>
+        <ul v-else aria-label="发布差异"><li v-for="change in publishChanges" :key="change">{{ change }}</li></ul>
+      </template>
+      <h3>发布后的字段顺序</h3>
       <p v-if="!saved.length">此版本没有扩展字段。</p>
-      <ul v-else><li v-for="field in saved" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
+      <ul v-else aria-label="发布字段"><li v-for="field in saved" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <template #footer>
-        <el-button :disabled="busy" @click="preview = false">取消</el-button>
-        <el-button type="primary" :loading="busy" @click="run('publish')">确认发布</el-button>
+        <el-button :disabled="busy || previewLoading" @click="preview = false">取消</el-button>
+        <el-button type="primary" :loading="busy || previewLoading" :disabled="!publishedFields" @click="run('publish')">确认发布</el-button>
       </template>
     </el-dialog>
   </section>
