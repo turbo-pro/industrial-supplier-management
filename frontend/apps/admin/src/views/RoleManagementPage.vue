@@ -35,6 +35,7 @@ const busy = ref(false);
 const loading = ref(false);
 const detailLoading = ref(false);
 const detailError = ref('');
+const versionConflict = ref(false);
 let detailRequest = 0;
 const showCreate = ref(false);
 const createForm = reactive({ code: '', name: '' });
@@ -116,6 +117,7 @@ async function selectRole(id: string) {
     if (request !== detailRequest) return;
     if (error) throw new Error(error.error.message);
     detail.value = data.data;
+    versionConflict.value = false;
     resetForm(data.data);
   } catch (error) {
     if (request === detailRequest) {
@@ -152,7 +154,7 @@ function applySavedRole(role: Role) {
 }
 
 async function saveName() {
-  if (!editable.value || !detail.value) return;
+  if (busy.value || versionConflict.value || !editable.value || !detail.value) return;
   const name = roleName.value.trim();
   if (!name || name.length > 100) { ElMessage.warning('请输入不超过 100 字的角色名称'); return; }
   busy.value = true;
@@ -161,7 +163,11 @@ async function saveName() {
       params: { path: { id: detail.value.role.id }, header: { 'Idempotency-Key': crypto.randomUUID() } },
       body: { name, version: detail.value.role.version },
     });
-    if (error) throw new Error(response.status === 409 ? '角色已被修改，请刷新后重试' : error.error.message);
+    if (response.status === 409) {
+      versionConflict.value = true;
+      return;
+    }
+    if (error) throw new Error(error.error.message);
     const role = data.data;
     detail.value = { ...detail.value, role };
     applySavedRole(role);
@@ -172,7 +178,7 @@ async function saveName() {
 }
 
 async function saveGrants() {
-  if (!editable.value || !detail.value || !catalog.value) return;
+  if (busy.value || versionConflict.value || !editable.value || !detail.value || !catalog.value) return;
   const resourceCodes = scopes.value.map(row => row.resourceCode);
   if (scopes.value.length === 0 || resourceCodes.some(code => !code) || new Set(resourceCodes).size !== resourceCodes.length) {
     ElMessage.warning('至少配置一个数据范围，且资源不能重复'); return;
@@ -198,7 +204,11 @@ async function saveGrants() {
       body: { version: detail.value.role.version, permissionCodes: permissionCodes.value,
         menuCodes: menuCodes.value, dataScopes },
     });
-    if (error) throw new Error(response.status === 409 ? '角色授权版本已变化，请刷新并重新核对' : error.error.message);
+    if (response.status === 409) {
+      versionConflict.value = true;
+      return;
+    }
+    if (error) throw new Error(error.error.message);
     const role = data.data;
     detail.value = {
       role, permissionCodes: [...permissionCodes.value], menuCodes: [...menuCodes.value],
@@ -254,9 +264,20 @@ onMounted(() => { void loadRoles(); });
           <el-alert v-if="!canManage" type="info" :closable="false" title="当前账号仅可查看角色授权" />
           <el-alert v-if="detail.role.builtIn" type="info" :closable="false" title="内置角色不可修改授权" />
           <el-alert v-if="hasUnsavedChanges" type="warning" :closable="false" title="当前角色有未保存的修改" />
+          <div v-if="versionConflict" class="role-conflict">
+            <el-alert
+              type="warning"
+              :closable="false"
+              title="角色版本已变化"
+              description="当前修改仍在表单中。请读取最新版本核对后再保存。"
+            />
+            <el-button class="retry-detail" :disabled="loading || busy" @click="withDiscardConfirmation(() => loadRoles())">
+              读取最新版本
+            </el-button>
+          </div>
           <el-form label-position="top" class="role-form">
             <el-form-item label="角色编码"><el-input :model-value="detail.role.code" disabled /></el-form-item>
-            <el-form-item label="角色名称"><div class="inline-field"><el-input v-model="roleName" :disabled="!editable||busy" maxlength="100" /><el-button :disabled="!editable||busy" @click="saveName">保存名称</el-button></div></el-form-item>
+            <el-form-item label="角色名称"><div class="inline-field"><el-input v-model="roleName" :disabled="!editable||busy" maxlength="100" /><el-button :disabled="!editable || busy || versionConflict" @click="saveName">保存名称</el-button></div></el-form-item>
             <el-form-item label="操作权限"><el-select v-model="permissionCodes" multiple filterable collapse-tags :disabled="!editable||busy" style="width:100%" placeholder="搜索权限名称或代码"><el-option v-for="code in catalog?.permissionCodes || []" :key="code" :label="permissionLabel(code)" :value="code" /></el-select></el-form-item>
             <el-form-item label="可见菜单"><el-select v-model="menuCodes" multiple filterable collapse-tags :disabled="!editable||busy" style="width:100%" placeholder="搜索菜单名称或代码"><el-option v-for="code in catalog?.menuCodes || []" :key="code" :label="menuLabel(code)" :value="code" /></el-select></el-form-item>
             <el-alert v-if="navigationPermissionMissing" type="warning" :closable="false" title="当前角色缺少 iam:menu:view；即使配置了菜单代码，登录后的侧栏菜单接口仍会返回 403。" />
@@ -268,7 +289,7 @@ onMounted(() => { void loadRoles(); });
               <el-button :disabled="!editable||busy" @click="scopes.splice(index,1)">移除</el-button>
             </div>
             <p class="help">数据范围为授权原始配置；实际可见数据仍由各业务接口复核。组织集合仅可选择当前租户有效组织。</p>
-            <el-button type="primary" :loading="busy" :disabled="!editable||scopes.length===0" @click="saveGrants">保存授权</el-button>
+            <el-button type="primary" :loading="busy" :disabled="!editable || versionConflict || scopes.length === 0" @click="saveGrants">保存授权</el-button>
           </el-form>
         </template>
         <div v-else-if="detailError" role="alert">
@@ -286,6 +307,7 @@ onMounted(() => { void loadRoles(); });
 .role-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
 .role-filter-actions { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .role-filter-actions .el-button + .el-button { margin-left: 0; }
+.role-conflict { margin-top: 12px; }
 .retry-detail { margin-top: 12px; }
 .role-page{padding:24px;max-width:1600px;margin:auto}.page-heading{display:flex;justify-content:space-between;gap:20px;align-items:start;margin-bottom:20px}.page-heading h1{margin:0 0 6px;font-size:24px}.page-heading p,.help{color:#657580;font-size:13px}.role-layout{display:grid;grid-template-columns:minmax(330px,40%) minmax(500px,1fr);gap:16px}.role-form{padding-top:12px}.inline-field{display:flex;width:100%;gap:8px}.inline-field .el-input{flex:1}.section-title{display:flex;align-items:center;gap:12px;font-weight:600;margin:8px 0}.scope-row{display:grid;grid-template-columns:1.2fr 1fr 1.2fr auto;gap:8px;margin-bottom:8px}@media(max-width:1000px){.role-layout{grid-template-columns:1fr}.scope-row{grid-template-columns:1fr 1fr}.page-heading{flex-wrap:wrap}}
 </style>

@@ -9,6 +9,7 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   let savedGrant: any;
   let releaseDelayedGrants: (() => void) | undefined;
   let failSiteGrants = false;
+  let concurrentRoleUpdate = false;
   const ok = (data: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
   await page.addInitScript(() => {
     sessionStorage.setItem('ism.admin.accessToken', 'role-token');
@@ -39,6 +40,12 @@ test('tenant role page creates a role and replaces grants with the displayed ver
     if (path === '/api/access/roles/43' && method === 'PUT') {
       const role = roles.find(row => row.id === '43')!;
       const body = route.request().postDataJSON();
+      if (concurrentRoleUpdate) {
+        concurrentRoleUpdate = false;
+        role.name = '其他管理员更新的名称';
+        role.version++;
+        return route.fulfill({ status: 409, json: { error: { message: '版本冲突' } } });
+      }
       expect(body.version).toBe(role.version);
       role.name = body.name;
       role.version++;
@@ -133,6 +140,20 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   await expect(page.getByRole('textbox', { name: '角色名称', exact: true })).toHaveValue('场站审核（更新）');
   await page.getByRole('button', { name: '重置', exact: true }).click();
   await expect(page.getByText('匹配 2 个角色')).toBeVisible();
+  concurrentRoleUpdate = true;
+  await nameField.fill('我的名称草稿');
+  await page.getByRole('button', { name: '保存名称' }).click();
+  await expect(page.getByText('角色版本已变化')).toBeVisible();
+  await expect(nameField).toHaveValue('我的名称草稿');
+  await expect(page.getByRole('button', { name: '保存名称' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '保存授权' })).toBeDisabled();
+  await page.getByRole('button', { name: '读取最新版本' }).click();
+  await page.getByRole('button', { name: '放弃修改' }).click();
+  await expect(nameField).toHaveValue('其他管理员更新的名称');
+  await expect(page.getByText('角色版本已变化')).toBeHidden();
+  await nameField.fill('复核后更新');
+  await page.getByRole('button', { name: '保存名称' }).click();
+  await expect(page.getByRole('button', { name: '复核后更新' })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(page.getByRole('button', { name: '查询', exact: true })).toBeInViewport();
   await expect(page.getByRole('button', { name: '重置', exact: true })).toBeInViewport();
