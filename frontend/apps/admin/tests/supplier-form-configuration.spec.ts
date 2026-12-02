@@ -137,4 +137,16 @@ test('saves a supplier field and previews it before publishing', async ({ page }
   await page.getByRole('button', { name: '确认恢复此版本' }).click();
   await expect(page.getByText('历史版本已恢复为当前发布版本。')).toBeVisible();
   await expect(page.getByText('当前发布版本：122')).toBeVisible();
+  const search = page.getByRole('button', { name: '业务搜索' });
+  await page.getByRole('button', { name: '新增文本字段' }).click();
+  const lastLabel = page.getByRole('textbox', { name: '显示名称 3', exact: true });
+  await lastLabel.fill('未保存字段');
+  await search.click();
+  await page.getByRole('button', { name: '继续编辑' }).click();
+  await expect(page.getByRole('button', { name: '放弃修改并离开' })).toBeHidden();
+  await expect(lastLabel).toHaveValue('未保存字段');
+  await expect(page).toHaveURL(/system\/supplier-form$/);
+  await search.click();
+  await page.getByRole('button', { name: '放弃修改并离开' }).click();
+  await expect(page).toHaveURL(/\/search$/);
 });

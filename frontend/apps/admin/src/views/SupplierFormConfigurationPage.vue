@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
 import { ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
@@ -216,7 +217,32 @@ async function run(action: 'load' | 'save' | 'publish' | 'restore') {
     busy.value = false;
   }
 }
-onMounted(() => run('load'));
+onBeforeRouteLeave(async () => {
+  // Session expiry and explicit logout must still be able to return to sign-in.
+  if (!session.accessToken) return true;
+  if (busy.value) return false;
+  if (!dirty.value) return true;
+  try {
+    await ElMessageBox.confirm('离开后，当前未保存的字段修改将丢失。', '离开字段与表单？', {
+      type: 'warning', confirmButtonText: '放弃修改并离开', cancelButtonText: '继续编辑',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (!dirty.value && !busy.value) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+
+onMounted(() => {
+  window.addEventListener('beforeunload', warnBeforeUnload);
+  void run('load');
+});
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload));
 </script>
 
 <template>
