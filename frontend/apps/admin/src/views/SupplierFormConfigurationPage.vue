@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
@@ -14,6 +14,34 @@ const preview = ref(false);
 const error = ref('');
 const notice = ref('');
 const dirty = computed(() => JSON.stringify(fields.value) !== JSON.stringify(saved.value));
+const validationAttempted = ref(false);
+const validationSummary = ref<HTMLElement>();
+const fieldErrors = computed(() => {
+  const seen = new Set<string>();
+  return fields.value.flatMap((field, index) => {
+    const codeError = !/^ext_[a-z][a-z0-9_]{0,59}$/.test(field.code)
+      ? '编码须以 ext_ 开头，前缀后首位为小写字母，其余可用小写字母、数字或下划线。'
+      : seen.has(field.code) ? '字段编码重复。' : '';
+    seen.add(field.code);
+    const labelError = !field.label.trim() || field.label.length > 80 ? '请输入 1–80 字的显示名称。' : '';
+    return [
+      { id: `supplier-field-code-${index}`, label: `字段编码 ${index + 1}`, message: codeError },
+      { id: `supplier-field-label-${index}`, label: `显示名称 ${index + 1}`, message: labelError },
+    ];
+  });
+});
+const activeErrors = computed(() => validationAttempted.value ? fieldErrors.value.filter(item => item.message) : []);
+
+async function saveDraft() {
+  validationAttempted.value = true;
+  if (activeErrors.value.length) {
+    await nextTick();
+    validationSummary.value?.focus();
+    return;
+  }
+  await run('save');
+}
+
 const copy = (rows: Field[]) => rows.map(row => ({ ...row }));
 let attempt: { payload: string; key: string } | undefined;
 
@@ -95,6 +123,7 @@ async function run(action: 'load' | 'save' | 'publish' | 'restore') {
     revision.value = configuration.publishedRevisionId;
     fields.value = copy(configuration.fields);
     saved.value = copy(configuration.fields);
+    validationAttempted.value = false;
     preview.value = false;
     attempt = undefined;
     if (action === 'save') notice.value = '草稿已保存。';
@@ -122,13 +151,25 @@ onMounted(() => run('load'));
     <el-button v-if="version === undefined" :disabled="busy" @click="run('load')">重试读取配置</el-button>
     <template v-else>
       <p>字段编码以 ext_ 开头，使用小写字母、数字和下划线，例如 ext_region。</p>
+      <div v-if="activeErrors.length" ref="validationSummary" role="alert" tabindex="-1">
+        <strong>请修正以下字段后再保存</strong>
+        <ul>
+          <li v-for="item in activeErrors" :key="item.id">
+            <a :href="`#${item.id}`" @click.prevent="() => validationSummary?.ownerDocument.getElementById(item.id)?.focus()">
+              {{ item.label }}：{{ item.message }}
+            </a>
+          </li>
+        </ul>
+      </div>
       <el-form label-position="top" :disabled="busy">
         <el-card v-for="(field, index) in fields" :key="index" shadow="never" class="field-row">
-          <el-form-item :label="`字段编码 ${index + 1}`">
-            <el-input v-model="field.code" :aria-label="`字段编码 ${index + 1}`" maxlength="64" />
+          <el-form-item :label="`字段编码 ${index + 1}`"
+            :error="validationAttempted ? fieldErrors[index * 2]?.message : undefined">
+            <el-input :id="`supplier-field-code-${index}`" v-model="field.code" :aria-label="`字段编码 ${index + 1}`" maxlength="64" />
           </el-form-item>
-          <el-form-item :label="`显示名称 ${index + 1}`">
-            <el-input v-model="field.label" :aria-label="`显示名称 ${index + 1}`" maxlength="80" />
+          <el-form-item :label="`显示名称 ${index + 1}`"
+            :error="validationAttempted ? fieldErrors[index * 2 + 1]?.message : undefined">
+            <el-input :id="`supplier-field-label-${index}`" v-model="field.label" :aria-label="`显示名称 ${index + 1}`" maxlength="80" />
           </el-form-item>
           <el-checkbox v-model="field.required">必填</el-checkbox>
           <div class="actions field-actions">
@@ -143,7 +184,7 @@ onMounted(() => run('load'));
       <div class="actions">
         <el-button :disabled="busy" @click="openHistory()">发布历史</el-button>
         <el-button :disabled="busy || fields.length >= 30" @click="fields.push({ code: '', label: '', required: false })">新增文本字段</el-button>
-        <el-button :disabled="busy || !dirty" @click="run('save')">保存草稿</el-button>
+        <el-button :disabled="busy || !dirty" @click="saveDraft">保存草稿</el-button>
         <el-button type="primary" :disabled="busy || dirty" @click="preview = true">预览并发布</el-button>
       </div>
       <p v-if="dirty">保存修改后可以预览并发布。</p>

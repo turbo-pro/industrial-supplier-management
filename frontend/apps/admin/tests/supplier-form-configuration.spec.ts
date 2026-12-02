@@ -41,6 +41,16 @@ test('saves a supplier field and previews it before publishing', async ({ page }
   await page.getByRole('textbox', { name: '显示名称 1' }).fill('服务区域');
   await expect(page.getByRole('button', { name: '上移字段 1' })).toBeDisabled();
   await page.getByRole('button', { name: '新增文本字段' }).click();
+  const secondCode = page.getByRole('textbox', { name: '字段编码 2' });
+  await secondCode.fill('ext_region');
+  await page.getByRole('button', { name: '保存草稿' }).click();
+  const summary = page.getByRole('alert').filter({ hasText: '请修正以下字段后再保存' });
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText('字段编码重复');
+  await expect(summary).toContainText('请输入 1–80 字的显示名称');
+  await summary.getByRole('link', { name: /字段编码 2/ }).press('Enter');
+  await expect(secondCode).toBeFocused();
+  expect(draft.version).toBe(0);
   await page.getByRole('textbox', { name: '字段编码 2' }).fill('ext_contact');
   await page.getByRole('textbox', { name: '显示名称 2' }).fill('服务联系人');
   await expect(page.getByRole('button', { name: '下移字段 2' })).toBeDisabled();
