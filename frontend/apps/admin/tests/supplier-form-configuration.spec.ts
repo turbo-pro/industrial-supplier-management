@@ -100,6 +100,15 @@ test('saves a supplier field and previews it before publishing', async ({ page }
     '调整：ext_region · 名称由「旧区域」改为「服务区域」、改为选填、位置 1 → 2',
     '移除：旧字段（ext_removed）',
   ]);
+  await page.setViewportSize({ width: 375, height: 400 });
+  const scrollRegion = page.getByRole('region', { name: '字段变更与顺序' });
+  await expect.poll(() => scrollRegion.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await scrollRegion.focus();
+  await scrollRegion.press('End');
+  await expect.poll(() => scrollRegion.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: '确认发布' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: '取消', exact: true })).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 720 });
   expect(draft.publishedRevisionId).toBe('121');
   await page.getByRole('button', { name: '确认发布' }).click();
   await expect(page.getByText('配置版本已变化')).toBeVisible();

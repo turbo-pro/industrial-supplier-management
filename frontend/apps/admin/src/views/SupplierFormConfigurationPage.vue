@@ -322,23 +322,25 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
         <el-button type="primary" :disabled="versionConflict || dirty || historical.id === revision" @click="openPreview('restore')">预览恢复影响</el-button>
       </section>
     </el-dialog>
-    <el-dialog v-model="preview" append-to-body :title="previewAction === 'restore' ? `预览恢复版本 ${historical?.id}` : '预览供应商档案字段'" width="min(520px, calc(100vw - 32px))"
+    <el-dialog v-model="preview" append-to-body top="16px" :title="previewAction === 'restore' ? `预览恢复版本 ${historical?.id}` : '预览供应商档案字段'" width="min(520px, calc(100vw - 32px))"
       :close-on-click-modal="false" :show-close="!busy && !previewLoading" :close-on-press-escape="!busy && !previewLoading">
-      <h3>与当前发布版本的差异</h3>
-      <p v-if="previewLoading" role="status">正在读取当前发布版本…</p>
-      <div v-else-if="previewError">
-        <el-alert :title="previewError" type="error" :closable="false" />
-        <el-button @click="openPreview(previewAction)">重试读取发布版本</el-button>
+      <div class="preview-scroll" role="region" aria-label="字段变更与顺序" tabindex="0">
+        <h3>与当前发布版本的差异</h3>
+        <p v-if="previewLoading" role="status">正在读取当前发布版本…</p>
+        <div v-else-if="previewError">
+          <el-alert :title="previewError" type="error" :closable="false" />
+          <el-button @click="openPreview(previewAction)">重试读取发布版本</el-button>
+        </div>
+        <template v-else>
+          <p v-if="!previewChanges.length">字段配置与当前发布版本一致。</p>
+          <ul v-else :aria-label="previewAction === 'restore' ? '恢复差异' : '发布差异'"><li v-for="change in previewChanges" :key="change">{{ change }}</li></ul>
+        </template>
+        <p v-if="previewAction === 'restore'">恢复后，新建供应商采用所选版本，已保存档案继续使用各自版本。</p>
+        <h3>{{ previewAction === 'restore' ? '恢复后的字段顺序' : '发布后的字段顺序' }}</h3>
+        <p v-if="!previewFields.length">此版本没有扩展字段。</p>
+        <ul v-else :aria-label="previewAction === 'restore' ? '恢复字段' : '发布字段'"><li v-for="field in previewFields" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
+        <el-alert v-if="error" :title="error" type="error" :closable="false" />
       </div>
-      <template v-else>
-        <p v-if="!previewChanges.length">字段配置与当前发布版本一致。</p>
-        <ul v-else :aria-label="previewAction === 'restore' ? '恢复差异' : '发布差异'"><li v-for="change in previewChanges" :key="change">{{ change }}</li></ul>
-      </template>
-      <p v-if="previewAction === 'restore'">恢复后，新建供应商采用所选版本，已保存档案继续使用各自版本。</p>
-      <h3>{{ previewAction === 'restore' ? '恢复后的字段顺序' : '发布后的字段顺序' }}</h3>
-      <p v-if="!previewFields.length">此版本没有扩展字段。</p>
-      <ul v-else :aria-label="previewAction === 'restore' ? '恢复字段' : '发布字段'"><li v-for="field in previewFields" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <template #footer>
         <el-button :disabled="busy || previewLoading" @click="preview = false">取消</el-button>
         <el-button type="primary" :loading="busy || previewLoading" :disabled="!publishedFields" @click="run(previewAction)">{{ previewAction === 'restore' ? '确认恢复此版本' : '确认发布' }}</el-button>
@@ -350,6 +352,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
 <style scoped>
 .supplier-form { min-width: 0; max-width: 860px; }
 .conflict-recovery .el-button { margin-block: 8px; }
+.preview-scroll {
+  max-height: max(100px, calc(100dvh - 180px));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding-inline: 4px;
+}
 .field-row { margin-bottom: 12px; }
 .field-actions { margin-top: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }

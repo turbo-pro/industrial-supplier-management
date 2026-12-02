@@ -93,3 +93,5 @@
 第 02 项发布历史读取恢复。翻页失败保留上一页已加载的版本列表，读取详情失败保留列表并清空旧详情；重试使用原页码或版本。Chrome 模拟接口 1/1 验证分页、详情两类失败及重试，回归恢复预览和确认；管理端构建通过。证据见 output/supplier-form-history-retry-ui.log 和 supplier-form-history-retry-build.log。沿用现有接口，无迁移，可回退页面及验收提交。
 
 第 02 项草稿离页保护。字段与表单有未保存修改时，站内切页询问继续编辑或放弃离开，浏览器刷新和关闭接入原生离页提醒。站内切页等待进行中的保存，失效会话可退出。Chrome 模拟接口 1/1 覆盖站内取消、草稿保留和确认离开，管理端构建通过。证据见 output/supplier-form-leave-ui.log 和 supplier-form-leave-build.log。无接口或迁移变化，可回退页面及验收提交。
+
+第 02 项窄屏预览。发布和恢复共享的预览弹窗将差异和字段顺序放入键盘可聚焦的滚动区，底部确认和取消保留在滚动区外。Chrome 模拟接口 1/1 验证 375×400 下键盘滚动和按钮可见，回归发布与恢复；管理端构建通过。证据见 output/supplier-form-scroll-ui.log 和 supplier-form-scroll-build.log。无接口或迁移变化，可回退页面及验收提交。
