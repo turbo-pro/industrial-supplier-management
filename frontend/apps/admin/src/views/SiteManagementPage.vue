@@ -75,8 +75,9 @@ function openCreate() {
   createOpen.value = true;
 }
 
-function openEdit(site: Site) {
-  departmentParent.value = undefined;
+function openEdit(site: Site, parent?: Site) {
+  departmentParent.value = parent;
+  if (parent) detailOpen.value = false;
   editTarget.value = site;
   Object.assign(draft, { code: site.code, name: site.name, sortOrder: site.sortOrder });
   createError.value = '';
@@ -101,7 +102,7 @@ async function saveSite() {
   const body = { parentId: draft.parentId, code: draft.code.trim().toUpperCase(), name: draft.name.trim(),
     type: parentSite ? 'DEPARTMENT' as const : 'SITE' as const, sortOrder: 0 };
   if (target && (!body.name || !Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 2147483647)) {
-    createError.value = '请输入场站名称和非负整数排序值。';
+    createError.value = '请输入名称和非负整数排序值。';
     return;
   }
   if (!target && (!(parentSite ? sites.value.some(site => site.id === body.parentId && site.status === 'ACTIVE') : parents.value.some(parent => parent.id === body.parentId)) || !body.name || !/^[A-Z][A-Z0-9_-]{1,63}$/.test(body.code))) {
@@ -122,7 +123,7 @@ async function saveSite() {
     if (request !== generation) return;
     if (result.error || !result.data?.data) {
       editConflict.value = !!target && result.response.status === 409;
-      createError.value = editConflict.value ? '场站已被更新。请核对最新信息，当前输入已保留。'
+      createError.value = editConflict.value ? '组织已被更新。请核对最新信息，当前输入已保留。'
         : result.error?.error.message ?? '未收到保存结果，请重试。';
       return;
     }
@@ -151,8 +152,15 @@ async function reviewLatestSite() {
     createError.value = error.value;
     return;
   }
-  latestSite.value = sites.value.find(site => site.id === target.id && site.status === 'ACTIVE');
-  if (!latestSite.value) createError.value = '该场站已停用或不可访问，请关闭编辑。';
+  const parent = departmentParent.value;
+  if (parent) {
+    const activeParent = sites.value.find(site => site.id === parent.id && site.status === 'ACTIVE');
+    const child = activeParent?.children.find(item => item.id === target.id && item.status === 'ACTIVE');
+    if (child && activeParent) latestSite.value = { ...child, parentPath: activeParent.name };
+  } else {
+    latestSite.value = sites.value.find(site => site.id === target.id && site.status === 'ACTIVE');
+  }
+  if (!latestSite.value) createError.value = '该组织已停用或不可访问，请关闭编辑。';
 }
 
 function keepSiteEdits() {
@@ -328,6 +336,9 @@ watch(() => session.accessToken, () => {
           <li v-for="child in detailSite.children" :key="child.id">
             <span>{{ child.name }}（{{ child.code }}） · {{ child.status === 'ACTIVE' ? '有效' : '已停用' }}</span>
             <el-button v-if="detailSite.status === 'ACTIVE' && child.type === 'DEPARTMENT' && child.status === 'ACTIVE'"
+              type="primary" link :aria-label="`编辑部门 ${child.name}`"
+              @click="openEdit({ ...child, parentPath: detailSite.name }, detailSite)">编辑</el-button>
+            <el-button v-if="detailSite.status === 'ACTIVE' && child.type === 'DEPARTMENT' && child.status === 'ACTIVE'"
               type="danger" link :aria-label="`停用部门 ${child.name}`"
               @click="confirm({ ...child, parentPath: detailSite.name }, detailSite)">停用</el-button>
           </li>
@@ -344,7 +355,7 @@ watch(() => session.accessToken, () => {
         </div>
       </template>
     </el-dialog>
-    <el-dialog v-model="createOpen" append-to-body :title="departmentParent ? '新增下级部门' : editTarget ? '编辑场站' : '新增场站'" width="min(480px, calc(100vw - 32px))"
+    <el-dialog v-model="createOpen" append-to-body :title="departmentParent ? (editTarget ? '编辑部门' : '新增下级部门') : editTarget ? '编辑场站' : '新增场站'" width="min(480px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!creating" :show-close="!creating">
       <el-alert v-if="createError" :title="createError" type="error" :closable="false" />
       <el-form label-position="top" :disabled="creating" @submit.prevent="saveSite">
@@ -358,13 +369,13 @@ watch(() => session.accessToken, () => {
           <el-input v-model="draft.code" :aria-label="departmentParent ? '新增部门编码' : '新增场站编码'" maxlength="64" placeholder="例如 SITE-02" />
         </el-form-item>
         <el-form-item :label="departmentParent ? '部门名称' : '场站名称'" required>
-          <el-input v-model="draft.name" :aria-label="departmentParent ? '新增部门名称' : editTarget ? '编辑场站名称' : '新增场站名称'" maxlength="200" />
+          <el-input v-model="draft.name" :aria-label="departmentParent ? (editTarget ? '编辑部门名称' : '新增部门名称') : editTarget ? '编辑场站名称' : '新增场站名称'" maxlength="200" />
         </el-form-item>
         <el-form-item v-if="editTarget" label="排序">
-          <el-input-number v-model="draft.sortOrder" aria-label="场站排序" :min="0" :max="2147483647" :precision="0" />
+          <el-input-number v-model="draft.sortOrder" :aria-label="departmentParent ? '部门排序' : '场站排序'" :min="0" :max="2147483647" :precision="0" />
         </el-form-item>
         <template v-if="editConflict">
-          <el-button :loading="loading" @click="reviewLatestSite">查看最新场站信息</el-button>
+          <el-button :loading="loading" @click="reviewLatestSite">{{ departmentParent ? '查看最新部门信息' : '查看最新场站信息' }}</el-button>
           <div v-if="latestSite">
             <p>最新名称：{{ latestSite.name }} · 排序：{{ latestSite.sortOrder }}</p>
             <el-button :disabled="loading" @click="keepSiteEdits">保留我的修改</el-button>

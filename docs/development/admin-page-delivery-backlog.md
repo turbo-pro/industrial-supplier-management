@@ -61,3 +61,5 @@
 第 01 项直属部门增量。有效场站详情提供新增下级部门，固定当前场站为上级，复用组织创建、权限和幂等校验。保存后刷新并回到详情。模拟 Chrome 1/1、管理端构建及真实 Chrome/隔离 MySQL 1/1 通过，核对部门类型和父子关系。证据见 output/playwright/site-project-e2e-1796223645273/database-assertions.txt。无迁移，回退页面与验收代码即可保留已创建组织。
 
 第 01 项直属部门停用。有效场站详情可停用有效直属部门，复用下级阻断、版本及幂等校验，成功后刷新并返回详情。模拟 Chrome、构建和真实 Chrome/隔离 MySQL 通过。核对部门状态、版本、父子关系及唯一停用审计，证据见 output/playwright/site-project-e2e-1796223867141/database-assertions.txt。无迁移，回退前端和验收代码即可保留部门状态。
+
+第 01 项直属部门编辑。有效场站详情可编辑有效直属部门的名称和排序，复用组织更新、幂等和版本冲突处理，保存后回到原场站详情。模拟 Chrome、管理端构建、真实 Chrome 与隔离 MySQL 通过，核对名称、排序、版本和原父子关系。证据见 output/playwright/site-project-e2e-1796224079932/database-assertions.txt。无迁移，回退页面和验收提交即可。
