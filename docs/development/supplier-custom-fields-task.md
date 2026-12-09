@@ -55,3 +55,7 @@ V101 增加租户草稿和当前发布指针、历史版本表，以及供应商
 ## 扩展字段保存冲突恢复
 
 供应商档案详情遇到版本冲突时保留输入，暂停重复提交。用户读取并查看最新字段值后，可明确选择保留本次改动。页面以最新版本为基准，只合并用户已修改字段；其他字段使用服务器最新值。权限或字段版本发生变化时需要重新打开。档案版本有跳跃时重新读取基础详情，避免用新版本覆盖旧的基础资料。Chrome 模拟接口 4/4，覆盖 409、核对、合并及再次保存，管理端构建通过。证据见 output/supplier-custom-fields/conflict-ui-final.log、conflict-build.log 和 conflict.png。无契约或迁移变化，回退前端提交即可。
+
+## 2026-12-09 当前版本真实联验
+
+B1-09 / B1-10 / B2-12（GAP-03）复验。以 JDK 21 执行 `node scripts/verify-reminder-e2e.mjs --supplier-form`，真实 Chrome、Spring Boot 和隔离 MySQL 1/1 通过。页面完成草稿保存、必填字段发布、新建供应商和详情读回。最终数据库验证档案绑定同租户版本、字段值为「华东」及发布和字段写入审计各一条。证据位于 output/playwright/supplier-form-e2e-1796822165274/database-assertions.txt。默认 JDK 8 的首次运行在 Maven 校验阶段退出，切换 JDK 21 后通过。此提交只记录复验证据，可独立回退。分角色和单字段权限保留在 GAP-03 跟踪。
