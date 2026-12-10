@@ -41,10 +41,39 @@ async page => {
   }
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: /新建供应商/ }).first().click();
+  await dialog.getByRole('textbox', { name: /供应商编码/ }).fill('FORM-STALE');
+  await dialog.getByRole('textbox', { name: /供应商名称/ }).fill('待重新核对的供应商');
+  await dialog.getByRole('textbox', { name: '服务区域' }).fill('华南');
+  const [publisher] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.evaluate(() => window.open('/system/supplier-form', '_blank')),
+  ]);
+  try {
+    await publisher.getByRole('textbox', { name: '显示名称 1' }).fill('服务覆盖区域');
+    await publisher.getByRole('button', { name: '保存草稿' }).click();
+    await publisher.getByText('草稿已保存。').waitFor();
+    await publisher.getByRole('button', { name: '预览并发布' }).click();
+    await publisher.getByRole('button', { name: '确认发布' }).click();
+    await publisher.getByText('字段版本已发布。').waitFor();
+  } finally {
+    await publisher.close();
+  }
+  const staleResponse = page.waitForResponse(response =>
+    response.url().endsWith('/api/suppliers/with-custom-fields') && response.request().method() === 'POST');
+  await dialog.getByRole('button', { name: /保存|创建/ }).click();
+  if ((await staleResponse).status() !== 409) throw new Error('Expected a stale field revision conflict');
+  await dialog.getByText('字段配置已重新读取，请核对后再创建供应商').waitFor();
+  if (await dialog.getByRole('textbox', { name: '服务覆盖区域' }).inputValue() !== '华南') {
+    throw new Error('Publishing a renamed field lost the stable-code draft value');
+  }
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
   const row = page.getByRole('row').filter({ hasText: 'FORM-BROWSER' });
   await row.getByRole('button', { name: '详情', exact: true }).click();
   const fields = page.getByRole('region', { name: '供应商扩展字段' });
   await fields.getByText('华东', { exact: true }).waitFor();
+  await fields.getByText('服务区域', { exact: true }).waitFor();
   await fields.screenshot({ path: 'output/playwright/supplier-form/published-value.png' });
   const readerContext = await page.context().browser().newContext();
   try {
