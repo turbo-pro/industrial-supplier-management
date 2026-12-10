@@ -25,6 +25,22 @@ async page => {
   await dialog.getByRole('textbox', { name: '服务区域' }).fill('华东');
   await dialog.getByRole('button', { name: /保存|创建/ }).click();
   await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: /新建供应商/ }).first().click();
+  await dialog.getByRole('textbox', { name: /供应商编码/ }).fill('FORM-BROWSER');
+  await dialog.getByRole('textbox', { name: /供应商名称/ }).fill('重复编码测试');
+  const duplicateRegion = dialog.getByRole('textbox', { name: '服务区域' });
+  await duplicateRegion.fill('华南');
+  const duplicateResponse = page.waitForResponse(response =>
+    response.url().endsWith('/api/suppliers/with-custom-fields') && response.request().method() === 'POST');
+  await dialog.getByRole('button', { name: /保存|创建/ }).click();
+  if ((await duplicateResponse).status() !== 409) throw new Error('Expected a duplicate supplier conflict');
+  await page.getByText('供应商编码或统一社会信用代码已存在', { exact: true }).waitFor();
+  if (await duplicateRegion.inputValue() !== '华南') throw new Error('Duplicate conflict lost the draft value');
+  if (await dialog.getByText('字段配置已重新读取，请核对后再创建供应商').count()) {
+    throw new Error('Duplicate conflict was reported as a field revision change');
+  }
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
   const row = page.getByRole('row').filter({ hasText: 'FORM-BROWSER' });
   await row.getByRole('button', { name: '详情', exact: true }).click();
   const fields = page.getByRole('region', { name: '供应商扩展字段' });
