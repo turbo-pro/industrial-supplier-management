@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, mkdtempSync, mkdirSync, readFileSync, existsSync, writeFileSync, rmSync, copyFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -58,6 +58,16 @@ function start(name, command, args, env = {}, cwd = root) {
   children.push(entry);
   return entry;
 }
+function backendJavaEnv() {
+  if (process.env.JAVA_HOME || process.platform !== 'darwin') return {};
+  const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
+  const version = /version "(?:1\.)?(\d+)/.exec(java.stderr ?? '');
+  if (version && Number(version[1]) >= 17) return {};
+  const detected = spawnSync('/usr/libexec/java_home', ['-v', '17+'], { encoding: 'utf8' });
+  const home = detected.stdout?.trim();
+  return detected.status === 0 && home ? { JAVA_HOME: home } : {};
+}
+
 function signal(entry, signal) {
   // Every child has a newly-created process group; never signal another checkout's services.
   if (!entry.done && entry.child.pid) try { process.kill(-entry.child.pid, signal); } catch (error) { if (error.code !== 'ESRCH') throw error; }
@@ -161,7 +171,7 @@ try {
   console.log(`[artifacts] ${artifacts}`);
   const backend = start('backend', join(root, 'mvnw'), ['--batch-mode', '--no-transfer-progress', '-q', '-pl', 'backend/ism-bootstrap', '-am',
     '-Pintegration-test', `-Dit.test=${fixture}`, '-Dism.browser.recovery=true', `-Dism.browser.portal-management=${management}`, `-Dism.browser.portal-exit=${exit}`,
-    `-Dism.browser.portal-password=${password}`, `-Dism.browser.portal-recovery=${recovery}`, `-Dism.browser.portal-changes=${changes}`, `-Dism.browser.portal-certificates=${certificates}`, `-Dism.browser.portal-submissions=${submissions}`, `-Dism.browser.fixture-dir=${control}`, '-Dfailsafe.failIfNoSpecifiedTests=false', 'verify']);
+    `-Dism.browser.portal-password=${password}`, `-Dism.browser.portal-recovery=${recovery}`, `-Dism.browser.portal-changes=${changes}`, `-Dism.browser.portal-certificates=${certificates}`, `-Dism.browser.portal-submissions=${submissions}`, `-Dism.browser.fixture-dir=${control}`, '-Dfailsafe.failIfNoSpecifiedTests=false', 'verify'], backendJavaEnv());
   await until(() => existsSync(join(control, 'ready')), backend, 360_000);
   const target = readFileSync(join(control, 'ready'), 'utf8').trim();
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(target)) throw new Error('Invalid isolated backend URL');

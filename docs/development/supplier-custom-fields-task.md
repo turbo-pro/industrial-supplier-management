@@ -92,3 +92,5 @@ GAP-03 / CFG-009 补充过期配置建档回归。已打开的建档表单在另
 GAP-03 / CFG-009 建档冲突提示。根据重新加载后的发布版本判断是否展示字段变更提醒。同一版本下的供应商编码冲突只显示原业务错误，保留输入。Chrome 模拟接口 4/4、管理端构建通过，覆盖配置变更后重试及同版本编码冲突。真实建档版本拒绝沿用已记录的服务端契约，本次浏览器交互使用模拟接口。证据见 output/supplier-custom-fields/create-conflict-kind.log 和 create-conflict-build.log。可独立回退前端提交。
 
 GAP-03 / CFG-009 重复编码真实联验。Chrome 使用同一发布版本重复建档，服务端返回 409，建档弹窗保留输入并显示编码冲突。隔离 MySQL 确认仍只有首条档案及各一条发布和字段写入审计。真实浏览器和最终数据库断言 1/1 通过，证据见 output/playwright/supplier-form-e2e-1796914383056/database-assertions.txt。可独立回退验收脚本提交。
+
+B0-02 真实联验环境。macOS 默认 Java 8 且未设置 JAVA_HOME 时，联验脚本为 Maven 子进程选择已安装的 JDK 17 或以上。显式 JAVA_HOME 优先。未设置 JAVA_HOME 的终端中执行 `node scripts/verify-reminder-e2e.mjs --supplier-form`，真实 Chrome 和隔离 MySQL 1/1 通过，证据见 output/playwright/supplier-form-e2e-1796914691424/database-assertions.txt。可独立回退脚本提交。
