@@ -67,8 +67,9 @@ async page => {
   if (await dialog.getByRole('textbox', { name: '服务覆盖区域' }).inputValue() !== '华南') {
     throw new Error('Publishing a renamed field lost the stable-code draft value');
   }
-  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await dialog.getByRole('button', { name: /保存|创建/ }).click();
   await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('row').filter({ hasText: 'FORM-STALE' }).waitFor();
   const row = page.getByRole('row').filter({ hasText: 'FORM-BROWSER' });
   await row.getByRole('button', { name: '详情', exact: true }).click();
   const fields = page.getByRole('region', { name: '供应商扩展字段' });

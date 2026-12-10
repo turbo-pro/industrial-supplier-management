@@ -96,3 +96,5 @@ GAP-03 / CFG-009 重复编码真实联验。Chrome 使用同一发布版本重�
 B0-02 真实联验环境。macOS 默认 Java 8 且未设置 JAVA_HOME 时，联验脚本为 Maven 子进程选择已安装的 JDK 17 或以上。显式 JAVA_HOME 优先。未设置 JAVA_HOME 的终端中执行 `node scripts/verify-reminder-e2e.mjs --supplier-form`，真实 Chrome 和隔离 MySQL 1/1 通过，证据见 output/playwright/supplier-form-e2e-1796914691424/database-assertions.txt。可独立回退脚本提交。
 
 GAP-03 / CFG-009 跨标签页发布与建档联验。在建档弹窗填写字段时，另一个标签页改名并发布。同一编码的本地输入在真实 409 后保留，新标签生效，已建档供应商继续显示旧版本的标签和值。取消建档后隔离 MySQL 确认只有原档案、两条发布审计及一条字段写入审计。真实 Chrome 与最终数据库断言 1/1 通过，证据见 output/playwright/supplier-form-e2e-1796914992789/database-assertions.txt。可独立回退脚本及夹具提交。
+
+GAP-03 / CFG-009 并发发布后的重新提交联验。沿用两标签页脚本，在真实 409 后核对重载字段并再次保存。隔离 MySQL 验证新档案绑定当前发布版本，保留输入「华南」，旧档案仍保存「华东」，最终两份档案及两条字段写入审计。真实 Chrome 与最终数据库断言 1/1 通过，证据见 output/playwright/supplier-form-e2e-1796915284155/database-assertions.txt。可回退验收脚本及夹具。
