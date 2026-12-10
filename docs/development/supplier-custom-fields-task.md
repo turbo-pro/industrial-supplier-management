@@ -88,3 +88,5 @@ GAP-03 扩展字段档案级权限通过真实 Chrome、Spring Boot 与隔离 My
 真实 HTTP 与隔离 MySQL 定向测试 1/1 通过。重复字段编码提交返回 400，先前的草稿内容与版本保留。首次发布前建档接口返回空定义，发布后才读取已发布版本。证据见 output/supplier-custom-fields/draft-isolation.log。可回退本次验收提交。
 
 GAP-03 / CFG-009 补充过期配置建档回归。已打开的建档表单在另一个配置版本发布后提交旧版本时，真实 HTTP 返回 409，隔离 MySQL 确认没有创建档案。定向测试 1/1 通过，证据见 output/supplier-custom-fields/stale-create.log。可回退本次测试提交。
+
+GAP-03 / CFG-009 建档冲突提示。根据重新加载后的发布版本判断是否展示字段变更提醒。同一版本下的供应商编码冲突只显示原业务错误，保留输入。Chrome 模拟接口 4/4、管理端构建通过，覆盖配置变更后重试及同版本编码冲突。真实建档版本拒绝沿用已记录的服务端契约，本次浏览器交互使用模拟接口。证据见 output/supplier-custom-fields/create-conflict-kind.log 和 create-conflict-build.log。可独立回退前端提交。

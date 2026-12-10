@@ -11,6 +11,7 @@ const values = ref<Record<string, string>>({});
 const loading = ref(false);
 const error = ref('');
 const revisionChanged = ref(false);
+let rejectedRevision: string | undefined;
 const missingField = ref('');
 const fieldSection = ref<HTMLElement>();
 
@@ -24,6 +25,10 @@ async function load() {
     if (!data?.data) error.value = failure?.error.message ?? '扩展字段读取失败';
     else {
       snapshot.value = data.data;
+      if (rejectedRevision !== undefined) {
+        revisionChanged.value = data.data.revisionId !== rejectedRevision;
+        rejectedRevision = undefined;
+      }
       values.value = Object.fromEntries(data.data.fields
         .filter(field => Object.prototype.hasOwnProperty.call(values.value, field.code))
         .map(field => [field.code, values.value[field.code]]));
@@ -51,7 +56,7 @@ async function create(supplier: Supplier) {
     body: { supplier, customFields: { revisionId: current.revisionId, version: 0, values: values.value } },
   });
   if (result.response.status === 409) {
-    revisionChanged.value = true;
+    rejectedRevision = current.revisionId;
     await load();
   }
   return result;

@@ -107,7 +107,10 @@ test('creates the supplier and its required field from the same dialog', async (
         fields: [{ code: 'ext_region', label: '服务区域', required: true }] };
     }
     if (path === '/api/suppliers/with-custom-fields') {
-      if (++submissionCount === 1) {
+      if (++submissionCount === 2) {
+        return route.fulfill({ status: 409, json: { error: { message: '供应商编码已存在' } } });
+      }
+      if (submissionCount === 1) {
         return route.fulfill({ status: 409, json: { error: { message: '配置版本冲突' } } });
       }
       expect(route.request().postDataJSON()).toMatchObject({
@@ -138,6 +141,10 @@ test('creates the supplier and its required field from the same dialog', async (
   await expect(region).toHaveValue('华南');
   await dialog.screenshot({ path: '../../../output/supplier-custom-fields/create.png' });
   await dialog.getByRole('button', { name: /保存|创建/ }).click();
+  await expect(page.getByText('供应商编码已存在')).toBeVisible();
+  await expect(dialog.getByText('字段配置已重新读取，请核对后再创建供应商')).toBeHidden();
+  await expect(region).toHaveValue('华南');
+  await save.click();
   await expect(dialog).toBeHidden();
   expect(created).toBe(true);
 });
