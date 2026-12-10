@@ -46,9 +46,17 @@ class SupplierFormBrowserFixture extends SiteProjectSupport {
         assertThat(jdbc.queryForObject("""
                 SELECT JSON_UNQUOTE(JSON_EXTRACT(s.custom_field_values,'$.ext_region'))
                 FROM sup_supplier s JOIN sup_custom_form_config c
-                ON s.tenant_id=c.tenant_id AND s.custom_form_revision_id=c.published_revision_id
+                ON s.tenant_id=c.tenant_id AND s.custom_form_revision_id<>c.published_revision_id
                 WHERE s.tenant_id=? AND s.supplier_code='FORM-STALE'
                 """, String.class, f.tenant())).isEqualTo("华南");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sup_supplier s JOIN sup_custom_form_config c
+                ON s.tenant_id=c.tenant_id AND s.custom_form_revision_id=c.published_revision_id
+                WHERE s.tenant_id=? AND s.supplier_code='FORM-BROWSER'
+                """, Integer.class, f.tenant())).isOne();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action='SUPPLIER_FORM_RESTORE'
+                """, Integer.class, f.tenant())).isOne();
         assertThat(count("sup_supplier", f.tenant())).isEqualTo(2);
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_event

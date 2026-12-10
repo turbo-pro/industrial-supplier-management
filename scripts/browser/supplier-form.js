@@ -17,6 +17,9 @@ async page => {
   await page.getByRole('dialog').getByText('服务区域（必填）').waitFor();
   await page.getByRole('button', { name: '确认发布' }).click();
   await page.getByText('字段版本已发布。').waitFor();
+  const firstRevisionLabel = page.getByText(/当前发布版本：\d+/);
+  const firstRevision = (await firstRevisionLabel.textContent()).match(/\d+$/)?.[0];
+  if (!firstRevision) throw new Error('First published field revision is missing');
   await page.goto(base + '/suppliers/master');
   await page.getByRole('button', { name: /新建供应商/ }).first().click();
   const dialog = page.getByRole('dialog', { name: '新建供应商档案' });
@@ -120,4 +123,17 @@ async page => {
   } finally {
     await readerContext.close();
   }
+  await page.goto(base + '/system/supplier-form');
+  await page.getByRole('button', { name: '发布历史' }).click();
+  await page.getByRole('button', { name: `查看版本 ${firstRevision}`, exact: true }).click();
+  await page.getByRole('button', { name: '预览恢复影响' }).click();
+  const restore = page.getByRole('dialog', { name: `预览恢复版本 ${firstRevision}` });
+  await restore.getByRole('list', { name: '恢复差异' })
+    .getByText(/服务覆盖区域.*服务区域/).waitFor();
+  await restore.getByRole('button', { name: '确认恢复此版本' }).click();
+  await page.getByText(`当前发布版本：${firstRevision}`).waitFor();
+  await page.goto(base + '/suppliers/master');
+  await page.getByRole('button', { name: /新建供应商/ }).first().click();
+  await dialog.getByRole('textbox', { name: '服务区域', exact: true }).waitFor();
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
 }
