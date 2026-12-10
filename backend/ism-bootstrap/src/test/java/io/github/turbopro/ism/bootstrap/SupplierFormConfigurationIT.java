@@ -20,6 +20,15 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         var fields = List.of(Map.of("code", "ext_region", "label", "服务区域", "required", true));
         var draft = Map.of("version", 0, "fields", fields);
         assertThat(ok(request("PUT", route + "/draft", admin, "draft", draft)).path("version").asInt()).isOne();
+        var duplicate = Map.of("version", 1, "fields", List.of(fields.get(0), fields.get(0)));
+        assertThat(request("PUT", route + "/draft", admin, "duplicate", duplicate).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        var intactDraft = ok(request("GET", route, admin, null, null));
+        assertThat(intactDraft.path("version").asInt()).isOne();
+        assertThat(intactDraft.path("fields").size()).isOne();
+        var beforePublish = ok(request("GET", "/api/suppliers/creation-fields", admin, null, null));
+        assertThat(beforePublish.path("revisionId").isNull()).isTrue();
+        assertThat(beforePublish.path("fields").isEmpty()).isTrue();
         var command = Map.of("version", 1);
         var published = ok(request("POST", route + "/publish", admin, "publish", command));
         String revision = published.path("publishedRevisionId").asText();
