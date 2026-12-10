@@ -29,3 +29,5 @@
 复现：JDK21下 `./mvnw -q -pl backend/ism-bootstrap -am -Pintegration-test -Dit.test=HttpInputBoundaryIT -Dfailsafe.failIfNoSpecifiedTests=false verify`；正常单测也包含ApiContractTest和模块边界门禁。没有跳过数据库场景，不使用Mock接口替代真实上传闭环。
 
 无持久化格式变更，回滚应用即可；旧程序会重新出现将缺失头/方法参数错误映射为500的问题。不得因此repair迁移或清理业务库。未覆盖所有请求体大小限制、全产品业务校验消息审计和全部控制器参数组合，不将本子任务当作整个B0/B1或安全Gate完成。
+
+2026-12-11 B0-03 响应追踪回归。真实 HTTP 与隔离 MySQL 验证请求缺少或携带不合规追踪标识时，响应生成新的追踪标识，头部与 JSON 一致，原不合规值不回显。定向验收 1/1 通过，证据见 output/http-trace-boundary.log。可回退测试提交。

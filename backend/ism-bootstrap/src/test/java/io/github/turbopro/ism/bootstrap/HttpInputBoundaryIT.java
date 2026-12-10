@@ -79,9 +79,22 @@ class HttpInputBoundaryIT {
         var malformedHeaders = new HttpHeaders(headers);
         malformedHeaders.set("Idempotency-Key", "malformed-body-key");
         malformedHeaders.setContentType(MediaType.APPLICATION_JSON);
+        malformedHeaders.set("X-Trace-Id", "invalid trace id");
         var malformed = http.postForEntity("/api/files/uploads", new HttpEntity<>("{\"private\":\"private-customer-file", malformedHeaders), JsonNode.class);
         assertThat(malformed.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(malformed.getBody().path("error").path("code").asText()).isEqualTo("COMMON_VALIDATION_MALFORMED_REQUEST");
+        String generatedTrace = malformed.getHeaders().getFirst("X-Trace-Id");
+        assertThat(generatedTrace).matches("[a-f0-9]{32}");
+        assertThat(malformed.getBody().path("traceId").asText()).isEqualTo(generatedTrace);
+        assertThat(malformed.getBody().toString()).doesNotContain("invalid trace id");
+        malformedHeaders.remove("X-Trace-Id");
+        var missingTrace = http.postForEntity("/api/files/uploads",
+                new HttpEntity<>("{", malformedHeaders), JsonNode.class);
+        assertThat(missingTrace.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(missingTrace.getHeaders().getFirst("X-Trace-Id"))
+                .matches("[a-f0-9]{32}").isNotEqualTo(generatedTrace);
+        assertThat(missingTrace.getBody().path("traceId").asText())
+                .isEqualTo(missingTrace.getHeaders().getFirst("X-Trace-Id"));
         assertThat(malformed.getBody().toString()).doesNotContain("private-customer-file");
         assertThat(count("res_upload_session", tenantId)).isZero();
         assertThat(count("sys_idempotency_record", tenantId)).isZero();
