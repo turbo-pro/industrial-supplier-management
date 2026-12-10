@@ -30,4 +30,23 @@ async page => {
   const fields = page.getByRole('region', { name: '供应商扩展字段' });
   await fields.getByText('华东', { exact: true }).waitFor();
   await fields.screenshot({ path: 'output/playwright/supplier-form/published-value.png' });
+  const readerContext = await page.context().browser().newContext();
+  try {
+    const reader = await readerContext.newPage();
+    await reader.goto(base);
+    await reader.getByLabel('租户编码').fill(fixture.code);
+    await reader.getByLabel('用户名', { exact: true }).fill('pref-reader');
+    await reader.getByLabel('密码', { exact: true }).fill('Site#Initial123');
+    await reader.getByRole('button', { name: '登录系统', exact: true }).click();
+    await reader.getByRole('heading', { name: '供应商档案', exact: true }).waitFor();
+    await reader.getByRole('row').filter({ hasText: 'FORM-BROWSER' })
+      .getByRole('button', { name: '详情', exact: true }).click();
+    const readOnlyFields = reader.getByRole('region', { name: '供应商扩展字段' });
+    await readOnlyFields.getByText('华东', { exact: true }).waitFor();
+    if (await readOnlyFields.getByRole('button', { name: '编辑扩展字段' }).count()) {
+      throw new Error('Read-only role received a field editing control');
+    }
+  } finally {
+    await readerContext.close();
+  }
 }

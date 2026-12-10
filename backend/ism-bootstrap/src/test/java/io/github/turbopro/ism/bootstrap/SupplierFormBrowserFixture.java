@@ -18,6 +18,16 @@ class SupplierFormBrowserFixture extends SiteProjectSupport {
                 SET pm.quota_json=JSON_OBJECT('SUPPLIER_COUNT',10)
                 WHERE t.id=? AND m.module_code='SUPPLIER'
                 """, f.tenant());
+        jdbc.update("""
+                INSERT INTO iam_role_permission(tenant_id,role_id,permission_id)
+                SELECT r.tenant_id,r.id,p.id FROM iam_role r CROSS JOIN sys_permission p
+                WHERE r.tenant_id=? AND r.role_code='PREF_READER' AND p.permission_code='supplier:master:view'
+                """, f.tenant());
+        jdbc.update("""
+                INSERT INTO iam_role_data_scope(tenant_id,role_id,resource_code,scope_type)
+                SELECT tenant_id,id,'supplier:master','TENANT_ALL' FROM iam_role
+                WHERE tenant_id=? AND role_code='PREF_READER'
+                """, f.tenant());
         Path control = Path.of(System.getProperty("ism.browser.fixture-dir")).toRealPath();
         Files.writeString(control.resolve("fixture.json"), "{\"code\":\"" + f.code() + "\"}");
         Files.writeString(control.resolve("ready"), "http://127.0.0.1:" + port);
