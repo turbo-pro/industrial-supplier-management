@@ -6,7 +6,7 @@ import { useSessionStore } from '../stores/session';
 
 type Snapshot = paths['/suppliers/{id}/custom-fields']['get']['responses'][200]['content']['application/json']['data'];
 const props = defineProps<{ supplierId: string; editable: boolean; version: number }>();
-const emit = defineEmits<{ saved: [version: number] }>();
+const emit = defineEmits<{ saved: [version: number, refreshDetail?: boolean] }>();
 const session = useSessionStore();
 const snapshot = ref<Snapshot>();
 const values = ref<Record<string, string>>({});
@@ -90,6 +90,13 @@ function keepEdits() {
   latest.value = undefined;
   conflict.value = false;
   error.value = '';
+  const hasPendingChanges = current.fields.some(({ code }) =>
+    (merged[code] ?? '') !== (current.values[code] ?? ''));
+  if (!hasPendingChanges) {
+    editing.value = false;
+    notice.value = '已同步最新字段值';
+    emit('saved', current.version, true);
+  }
 }
 
 function cancelEdit() {

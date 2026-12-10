@@ -102,7 +102,7 @@ async page => {
   await fields.getByRole('button', { name: '采用最新值：服务区域' }).click();
   if (await editedRegion.inputValue() !== '华北') throw new Error('Field did not adopt the committed value');
   await fields.getByRole('button', { name: '保留我的修改' }).click();
-  await fields.getByRole('button', { name: '保存扩展字段' }).click();
+  await fields.getByRole('button', { name: '编辑扩展字段' }).waitFor();
   await fields.getByText('华北', { exact: true }).waitFor();
   const readerContext = await page.context().browser().newContext();
   try {

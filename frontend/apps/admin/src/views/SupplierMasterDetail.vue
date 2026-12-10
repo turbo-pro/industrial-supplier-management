@@ -30,8 +30,8 @@ async function load(){if(!props.supplierId)return;const id=props.supplierId;
 }
 watch([()=>props.modelValue,()=>props.supplierId],([open])=>{if(open){editing.value=false;categoryEditing.value=false;form.value=null;void load();}else{detail.value=null;form.value=null;categoryIds.value=[];}},{immediate:true});
 async function saveCategories(){const d=detail.value;if(!d)return;if(categoryIds.value.length>20){ElMessage.warning('最多关联 20 个采购品类');return;}categoryBusy.value=true;try{const {data,error}=await session.client.PUT('/suppliers/{id}/purchase-categories',{params:{path:{id:d.id}},body:{categoryIds:categoryIds.value,version:categoryVersion.value}});if(error||!data?.data){ElMessage.error(error?.error.message??'采购品类保存失败');await load();return;}categoryVersion.value=data.data.version;categoryEditing.value=false;await load();emit('changed');ElMessage.success('采购品类已保存');}finally{categoryBusy.value=false;}}
-function onCustomFieldsSaved(version: number) {
-  if (detail.value && detail.value.version + 1 === version) detail.value.version = version;
+function onCustomFieldsSaved(version: number, refreshDetail = false) {
+  if (!refreshDetail && detail.value && detail.value.version + 1 === version) detail.value.version = version;
   else void load();
   emit('changed');
 }
