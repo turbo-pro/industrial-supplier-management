@@ -59,3 +59,7 @@ V101 增加租户草稿和当前发布指针、历史版本表，以及供应商
 ## 2026-12-09 当前版本真实联验
 
 B1-09 / B1-10 / B2-12（GAP-03）复验。以 JDK 21 执行 `node scripts/verify-reminder-e2e.mjs --supplier-form`，真实 Chrome、Spring Boot 和隔离 MySQL 1/1 通过。页面完成草稿保存、必填字段发布、新建供应商和详情读回。最终数据库验证档案绑定同租户版本、字段值为「华东」及发布和字段写入审计各一条。证据位于 output/playwright/supplier-form-e2e-1796822165274/database-assertions.txt。默认 JDK 8 的首次运行在 Maven 校验阶段退出，切换 JDK 21 后通过。此提交只记录复验证据，可独立回退。分角色和单字段权限保留在 GAP-03 跟踪。
+
+## 2026-12-10 角色与租户边界复验
+
+GAP-03（B1-09、B1-10、B2-12）补充真实 HTTP 与隔离 MySQL 回归。档案读取授权前拒绝访问；只读授权后可读取字段但不能修改，也不能读取配置版本详情。另一租户访问同一档案的扩展字段读写都返回 404，原租户的字段值和版本保持一致。定向集成测试 1/1 通过，证据见 output/supplier-custom-fields/permission-boundaries.log。本次只增加验收断言，回退测试提交即可。单字段权限的配置、执行及分角色浏览器验收仍待完成。

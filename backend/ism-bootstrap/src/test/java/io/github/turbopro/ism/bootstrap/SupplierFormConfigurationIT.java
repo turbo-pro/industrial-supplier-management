@@ -48,6 +48,10 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         assertThat(ok(request("GET", "/api/suppliers/" + created.path("id").asText() + "/custom-fields",
                 admin, null, null)).path("values").path("ext_region").asText()).isEqualTo("华南");
         String recordRoute = "/api/suppliers/" + supplier(tenant) + "/custom-fields";
+        assertThat(request("GET", recordRoute, reader, null, null).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(request("GET", route + "/history/" + revision, reader, null, null).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
         var before = ok(request("GET", recordRoute, admin, null, null));
         assertThat(before.path("revisionId").asText()).isEqualTo(revision);
         var values = Map.of("version", 0, "revisionId", revision, "values", Map.of("ext_region", "华东"));
@@ -93,6 +97,12 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
                 .path("revisionId").asText()).isEqualTo(revision);
         assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(saved);
         String other = tenantLogin(fixture(), "pref-admin");
+        assertThat(request("GET", recordRoute, other, null, null).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(request("PUT", recordRoute, other, null,
+                Map.of("version", 1, "revisionId", revision, "values", Map.of("ext_region", "越权写入")))
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(saved);
         assertThat(ok(request("GET", route, other, null, null)).path("version").asInt()).isZero();
         assertThat(request("GET", route + "/history/" + revision, other, null, null)
                 .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
