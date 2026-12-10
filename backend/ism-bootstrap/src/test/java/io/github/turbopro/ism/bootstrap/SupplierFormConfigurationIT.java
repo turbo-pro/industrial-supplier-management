@@ -90,6 +90,14 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
                 Integer.class, tenant.tenant())).isOne();
         ok(request("POST", route + "/publish", admin, "publish-empty", Map.of("version", 3)));
         assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(saved);
+        var staleSupplier = new java.util.HashMap<>(supplierBody);
+        staleSupplier.put("code", "EXT-STALE");
+        assertThat(request("POST", createRoute, admin, null, Map.of("supplier", staleSupplier,
+                "customFields", Map.of("version", 0, "revisionId", revision,
+                        "values", Map.of("ext_region", "华南")))).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sup_supplier WHERE tenant_id=? AND supplier_code='EXT-STALE'",
+                Integer.class, tenant.tenant())).isZero();
         var history = ok(request("GET", route + "/history?page=0", admin, null, null));
         assertThat(history.path("revisionIds").size()).isEqualTo(2);
         assertThat(ok(request("GET", route + "/history/" + revision, admin, null, null))
