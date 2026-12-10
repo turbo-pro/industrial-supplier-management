@@ -100,3 +100,5 @@ GAP-03 / CFG-009 跨标签页发布与建档联验。在建档弹窗填写字段
 GAP-03 / CFG-009 并发发布后的重新提交联验。沿用两标签页脚本，在真实 409 后核对重载字段并再次保存。隔离 MySQL 验证新档案绑定当前发布版本，保留输入「华南」，旧档案仍保存「华东」，最终两份档案及两条字段写入审计。真实 Chrome 与最终数据库断言 1/1 通过，证据见 output/playwright/supplier-form-e2e-1796915284155/database-assertions.txt。可回退验收脚本及夹具。
 
 GAP-03 / CFG-009 冲突逐字段取值。档案编辑发生版本冲突后，管理员可在对比区用「采用最新值」替换指定字段的本地输入，再核对并继续保存。选值本身只修改本地草稿。管理端构建及模拟 Chrome 4/4 通过，覆盖键盘选值和其他字段合并。证据见 output/supplier-custom-fields/choose-latest-ui.log 和 choose-latest-build.log。本次为页面增量，可回退组件与测试提交。
+
+GAP-03 / CFG-009 逐字段取值真实联验。两标签页先后保存同一历史版本档案。陈旧页面在冲突后采用最新字段值并重新保存，只读账号读回该值。隔离 MySQL 验证最终值、原档案引用和审计数量，真实 Chrome 联验 1/1。证据见 output/playwright/supplier-form-e2e-1796915887985/database-assertions.txt。可回退脚本与夹具提交。

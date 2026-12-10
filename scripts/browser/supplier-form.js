@@ -76,6 +76,31 @@ async page => {
   await fields.getByText('华东', { exact: true }).waitFor();
   await fields.getByText('服务区域', { exact: true }).waitFor();
   await fields.screenshot({ path: 'output/playwright/supplier-form/published-value.png' });
+  await fields.getByRole('button', { name: '编辑扩展字段' }).click();
+  const editedRegion = fields.getByRole('textbox', { name: '服务区域' });
+  await editedRegion.fill('华西');
+  const [editor] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.evaluate(() => window.open('/suppliers/master', '_blank')),
+  ]);
+  try {
+    await editor.getByRole('row').filter({ hasText: 'FORM-BROWSER' })
+      .getByRole('button', { name: '详情', exact: true }).click();
+    const editorFields = editor.getByRole('region', { name: '供应商扩展字段' });
+    await editorFields.getByRole('button', { name: '编辑扩展字段' }).click();
+    await editorFields.getByRole('textbox', { name: '服务区域' }).fill('华北');
+    await editorFields.getByRole('button', { name: '保存扩展字段' }).click();
+    await editorFields.getByText('扩展字段已保存', { exact: true }).waitFor();
+  } finally {
+    await editor.close();
+  }
+  await fields.getByRole('button', { name: '保存扩展字段' }).click();
+  await fields.getByRole('button', { name: '查看最新值' }).click();
+  await fields.getByRole('button', { name: '采用最新值：服务区域' }).click();
+  if (await editedRegion.inputValue() !== '华北') throw new Error('Field did not adopt the committed value');
+  await fields.getByRole('button', { name: '保留我的修改' }).click();
+  await fields.getByRole('button', { name: '保存扩展字段' }).click();
+  await fields.getByText('华北', { exact: true }).waitFor();
   const readerContext = await page.context().browser().newContext();
   try {
     const reader = await readerContext.newPage();
@@ -88,7 +113,7 @@ async page => {
     await reader.getByRole('row').filter({ hasText: 'FORM-BROWSER' })
       .getByRole('button', { name: '详情', exact: true }).click();
     const readOnlyFields = reader.getByRole('region', { name: '供应商扩展字段' });
-    await readOnlyFields.getByText('华东', { exact: true }).waitFor();
+    await readOnlyFields.getByText('华北', { exact: true }).waitFor();
     if (await readOnlyFields.getByRole('button', { name: '编辑扩展字段' }).count()) {
       throw new Error('Read-only role received a field editing control');
     }
