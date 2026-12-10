@@ -144,6 +144,9 @@ public class SupplierFormService {
     public RecordFields saveValues(long supplierId, SaveValues command) {
         var actor = TenantContext.require();
         var supplier = suppliers.get(supplierId);
+        if (supplier.status() == SupplierModels.Status.EXITED) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "已退出的供应商档案不可修改扩展字段");
+        }
         var current = fields(supplierId, supplier.version(), true, canEdit(supplier));
         if (current.version() != command.version() || !command.revisionId().equals(current.revisionId())) {
             throw new ApiException(CommonErrorCode.CONFLICT, "档案或字段版本已更新，请重新打开详情");

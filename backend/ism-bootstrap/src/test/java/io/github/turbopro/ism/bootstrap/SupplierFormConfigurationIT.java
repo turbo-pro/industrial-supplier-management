@@ -108,5 +108,15 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
                 .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(request("POST", route + "/restore", other, "foreign-restore",
                 Map.of("version", 0, "revisionId", revision)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(jdbc.update("UPDATE sup_supplier SET status='EXITED' WHERE tenant_id=? AND id=?",
+                tenant.tenant(), Long.parseLong(created.path("id").asText()))).isOne();
+        String exitedRoute = "/api/suppliers/" + created.path("id").asText() + "/custom-fields";
+        var exited = ok(request("GET", exitedRoute, admin, null, null));
+        assertThat(exited.path("canEdit").asBoolean()).isFalse();
+        var rejected = request("PUT", exitedRoute, admin, null, Map.of(
+                "version", exited.path("version").asInt(), "revisionId", revision, "values", Map.of()));
+        assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(rejected.getBody().path("error").path("message").asText()).contains("已退出");
+        assertThat(ok(request("GET", exitedRoute, admin, null, null))).isEqualTo(exited);
     }
 }
