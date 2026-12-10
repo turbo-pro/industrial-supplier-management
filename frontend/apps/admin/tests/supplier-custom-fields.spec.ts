@@ -69,6 +69,10 @@ test(`supplier detail respects canEdit=${canEdit}, conflict=${conflict}`, async 
     await expect(comparison).toContainText('当前输入：华东');
     await expect(comparison).toContainText('最新保存：华北');
     await expect(comparison).toContainText('最新保存：同事补充');
+    await expect(comparison.getByRole('button', { name: '采用最新值：运输备注' })).toHaveCount(0);
+    await comparison.getByRole('button', { name: '采用最新值：服务区域' }).press('Enter');
+    await expect(regionInput).toHaveValue('华北');
+    await regionInput.fill('华东');
     await section.screenshot({ path: '../../../output/supplier-custom-fields/conflict.png' });
     await section.getByRole('button', { name: '保留我的修改' }).click();
     await expect(section.getByRole('textbox', { name: '运输备注' })).toHaveValue('同事补充');

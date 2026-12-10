@@ -196,6 +196,12 @@ watch(() => props.version, version => {
                 <dd>编辑前：{{ snapshot.values[field.code] || '未填写' }}</dd>
                 <dd>当前输入：{{ values[field.code] || '未填写' }}</dd>
                 <dd>最新保存：{{ latest.values[field.code] || '未填写' }}</dd>
+                <dd v-if="latest.canEdit && latest.revisionId === snapshot.revisionId
+                  && (values[field.code] ?? '') !== (latest.values[field.code] ?? '')
+                  && (values[field.code] ?? '') !== (snapshot.values[field.code] ?? '')">
+                  <el-button link type="primary" :aria-label="`采用最新值：${field.label}`"
+                    @click="values[field.code] = latest.values[field.code] ?? ''">采用最新值</el-button>
+                </dd>
               </template>
             </dl>
             <p v-if="latest.canEdit && latest.revisionId === snapshot.revisionId">
