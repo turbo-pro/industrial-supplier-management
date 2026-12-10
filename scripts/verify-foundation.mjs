@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {spawnSync} from 'node:child_process';
+import { backendJavaEnv } from './backend-java-env.mjs';
 import {readFileSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -7,7 +8,7 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 const args=process.argv.slice(2);if(args.length>1||args.some(a=>a!=='--check-reports'))throw Error('Usage: node scripts/verify-foundation.mjs [--check-reports]');
 const checkOnly=args.includes('--check-reports');const started=Date.now();
 if(!checkOnly){
- const result=spawnSync(join(root,'mvnw'),['--batch-mode','--no-transfer-progress','-f',join(root,'pom.xml'),'-pl','backend/ism-bootstrap','-am','-Pintegration-test','-Dit.test=B0InfrastructureIT,SharedDatabaseAuthenticationIT','-DskipTests=false','-DskipITs=false','-Dfailsafe.failIfNoSpecifiedTests=false','verify'],{cwd:root,stdio:'inherit'});
+ const result=spawnSync(join(root,'mvnw'),['--batch-mode','--no-transfer-progress','-f',join(root,'pom.xml'),'-pl','backend/ism-bootstrap','-am','-Pintegration-test','-Dit.test=B0InfrastructureIT,SharedDatabaseAuthenticationIT','-DskipTests=false','-DskipITs=false','-Dfailsafe.failIfNoSpecifiedTests=false','verify'],{cwd:root,stdio:'inherit',env:{...process.env,...backendJavaEnv()}});
  if(result.error)throw result.error;if(result.status!==0)process.exit(result.status??1);
 }
 for(const [name,expected] of [['B0InfrastructureIT',24],['SharedDatabaseAuthenticationIT',1]]){

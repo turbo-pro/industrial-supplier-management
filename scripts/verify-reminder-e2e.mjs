@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createWriteStream, mkdtempSync, mkdirSync, readFileSync, existsSync, writeFileSync, rmSync, copyFileSync, symlinkSync } from 'node:fs';
+import { backendJavaEnv } from './backend-java-env.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,16 +59,6 @@ function start(name, command, args, env = {}, cwd = root) {
   children.push(entry);
   return entry;
 }
-function backendJavaEnv() {
-  if (process.env.JAVA_HOME || process.platform !== 'darwin') return {};
-  const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
-  const version = /version "(?:1\.)?(\d+)/.exec(java.stderr ?? '');
-  if (version && Number(version[1]) >= 17) return {};
-  const detected = spawnSync('/usr/libexec/java_home', ['-v', '17+'], { encoding: 'utf8' });
-  const home = detected.stdout?.trim();
-  return detected.status === 0 && home ? { JAVA_HOME: home } : {};
-}
-
 function signal(entry, signal) {
   // Every child has a newly-created process group; never signal another checkout's services.
   if (!entry.done && entry.child.pid) try { process.kill(-entry.child.pid, signal); } catch (error) { if (error.code !== 'ESRCH') throw error; }
