@@ -170,5 +170,14 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(rejected.getBody().path("error").path("message").asText()).contains("已退出");
         assertThat(ok(request("GET", exitedRoute, admin, null, null))).isEqualTo(exited);
+        ok(request("POST", route + "/publish", admin, "remove-current-fields", Map.of("version", 7)));
+        var historicalPolicy = Map.of("version", 8, "code", "ext_region", "restricted", true,
+                "roleIds", List.of(adminRole));
+        ok(request("PUT", accessRoute, admin, "restrict-historical-region", historicalPolicy));
+        var historicalRecord = ok(request("GET", recordRoute, reader, null, null));
+        assertThat(historicalRecord.path("fields").findValuesAsText("code")).containsExactly("ext_note");
+        assertThat(historicalRecord.path("values").has("ext_region")).isFalse();
+        assertThat(ok(request("GET", recordRoute, admin, null, null)).path("values")
+                .path("ext_region").asText()).isEqualTo("华东");
     }
 }

@@ -112,8 +112,7 @@ public class SupplierFormService {
         var restrictions = new HashMap<>(decodeFieldAccess(config.fieldAccess()));
         boolean known = view(config).fields().stream().anyMatch(field -> field.code().equals(command.code()))
                 || restrictions.containsKey(command.code())
-                || (config.publishedRevisionId() != null && definition(tenantId, config.publishedRevisionId())
-                    .stream().anyMatch(field -> field.code().equals(command.code())));
+                || mapper.hasPublishedField(tenantId, command.code());
         if (!known) throw new ApiException(CommonErrorCode.NOT_FOUND);
         if (command.restricted()) {
             var validIds = mapper.fieldRoles(tenantId).stream().map(FieldRole::id)

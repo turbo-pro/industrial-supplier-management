@@ -28,6 +28,12 @@ interface SupplierFormMapper extends TenantScopedMapper {
             """)
     int saveFieldAccess(long tenantId, String access);
 
+    @Select("""
+            SELECT EXISTS(SELECT 1 FROM sup_custom_form_revision WHERE tenant_id=#{tenantId}
+                AND JSON_CONTAINS(definition, JSON_OBJECT('code', #{code})))
+            """)
+    boolean hasPublishedField(long tenantId, String code);
+
     @Insert("""
             INSERT INTO sup_custom_form_config(tenant_id,draft_definition)
             VALUES(#{tenantId},JSON_ARRAY()) ON DUPLICATE KEY UPDATE version=version

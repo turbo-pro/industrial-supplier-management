@@ -407,7 +407,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
       <section v-if="historical" aria-label="历史版本字段">
         <h3>版本 {{ historical.id }}</h3>
         <p v-if="!historical.fields.length">此版本没有扩展字段。</p>
-        <ul v-else><li v-for="field in historical.fields" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
+        <ul v-else>
+          <li v-for="field in historical.fields" :key="field.code">
+            {{ field.label }}（{{ field.required ? '必填' : '选填' }}）
+            <el-button link type="primary" :disabled="busy || dirty || versionConflict"
+              :aria-label="`字段授权：${field.label}`" @click="openFieldAccess(field)">字段授权</el-button>
+          </li>
+        </ul>
         <p>恢复后，新建供应商采用此版本。已保存档案继续使用各自版本。</p>
         <p v-if="dirty">请先保存草稿，再恢复发布版本。</p>
         <el-button type="primary" :disabled="versionConflict || dirty || historical.id === revision" @click="openPreview('restore')">预览恢复影响</el-button>
