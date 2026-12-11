@@ -5,13 +5,28 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 interface SupplierFormMapper extends TenantScopedMapper {
-    record Config(int version, String draftDefinition, String publishedRevisionId) {}
+    record Config(int version, String draftDefinition, String publishedRevisionId, String fieldAccess) {}
 
     @Select("""
-            SELECT version, draft_definition, CAST(published_revision_id AS CHAR) AS published_revision_id
+            SELECT version, draft_definition, CAST(published_revision_id AS CHAR) AS published_revision_id, field_access
             FROM sup_custom_form_config WHERE tenant_id=#{tenantId}
             """)
     Config find(long tenantId);
+
+    @Select("SELECT field_access FROM sup_custom_form_config WHERE tenant_id=#{tenantId}")
+    String fieldAccess(long tenantId);
+
+    @Select("SELECT field_access FROM sup_custom_form_config WHERE tenant_id=#{tenantId} FOR UPDATE")
+    String lockFieldAccess(long tenantId);
+
+    @Select("SELECT CAST(id AS CHAR) AS id, role_name AS name FROM iam_role WHERE tenant_id=#{tenantId} AND status='ACTIVE' ORDER BY role_name,id")
+    java.util.List<SupplierFormService.FieldRole> fieldRoles(long tenantId);
+
+    @Update("""
+            UPDATE sup_custom_form_config SET field_access=#{access},version=version+1
+            WHERE tenant_id=#{tenantId}
+            """)
+    int saveFieldAccess(long tenantId, String access);
 
     @Insert("""
             INSERT INTO sup_custom_form_config(tenant_id,draft_definition)
@@ -20,7 +35,7 @@ interface SupplierFormMapper extends TenantScopedMapper {
     int ensure(long tenantId);
 
     @Select("""
-            SELECT version, draft_definition, CAST(published_revision_id AS CHAR) AS published_revision_id
+            SELECT version, draft_definition, CAST(published_revision_id AS CHAR) AS published_revision_id, field_access
             FROM sup_custom_form_config WHERE tenant_id=#{tenantId} FOR UPDATE
             """)
     Config lock(long tenantId);

@@ -41,7 +41,7 @@ public class DatabaseAuthorizationGrantLoader implements AuthorizationGrantLoade
         }
         Map<String, DataScope> merged = new HashMap<>();
         candidates.forEach((resource, scopes) -> merged.put(resource, merge(scopes)));
-        return new PermissionSnapshot(actions, merged, fields);
+        return new PermissionSnapshot(actions, merged, fields, Set.copyOf(mapper.activeTenantRoleIds(tenantId, actorId)));
     }
 
     private DataScope toScope(String type, Set<Long> organizations) {

@@ -11,9 +11,11 @@ import io.github.turbopro.ism.operation.AuditService;
 import io.github.turbopro.ism.operation.OperationIdGenerator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,7 +38,7 @@ public class SupplierFormService {
         long tenantId = TenantContext.require().tenantId();
         var config = mapper.find(tenantId);
         String revision = config == null ? null : config.publishedRevisionId();
-        return new RecordFields(revision, 0, revision == null ? List.of() : definition(tenantId, revision), Map.of(), false);
+        return visibleFields(new RecordFields(revision, 0, revision == null ? List.of() : definition(tenantId, revision), Map.of(), false), decodeFieldAccess(mapper.fieldAccess(tenantId)));
     }
 
     @Transactional
@@ -47,7 +49,14 @@ public class SupplierFormService {
         if (fields.version() != 0 || config == null || !fields.revisionId().equals(config.publishedRevisionId())) {
             throw new ApiException(CommonErrorCode.CONFLICT, "已发布字段版本发生变化，请重新加载扩展字段");
         }
-        validateValues(definition(actor.tenantId(), fields.revisionId()), fields.values());
+        var definition = definition(actor.tenantId(), fields.revisionId());
+        var allowed = visibleFields(new RecordFields(fields.revisionId(), 0, definition, Map.of(), false),
+                decodeFieldAccess(mapper.lockFieldAccess(actor.tenantId())));
+        requireWritableFields(allowed, fields.values());
+        if (definition.stream().anyMatch(field -> field.required() && !allowed.fields().contains(field))) {
+            throw new ApiException(CommonErrorCode.FORBIDDEN, "当前权限无法完成供应商扩展字段建档");
+        }
+        validateValues(definition, fields.values());
         var supplier = suppliers.create(command.supplier());
         long supplierId = Long.parseLong(supplier.id());
         if (mapper.saveValues(actor.tenantId(), supplierId, supplier.version(), fields.revisionId(),
@@ -76,6 +85,51 @@ public class SupplierFormService {
 
     public Configuration get() {
         return view(mapper.find(TenantContext.require().tenantId()));
+    }
+
+    public record FieldRole(String id, String name) {}
+    public record FieldAccess(int version, Map<String, Set<String>> restrictions, List<FieldRole> roles) {}
+    public record UpdateFieldAccess(@Min(0) int version,
+            @NotBlank @Pattern(regexp = "ext_[a-z][a-z0-9_]{0,59}") String code,
+            boolean restricted,
+            @NotNull @Size(max = 100) Set<@NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}") String> roleIds) {}
+
+    public FieldAccess getFieldAccess() {
+        long tenantId = TenantContext.require().tenantId();
+        var config = mapper.find(tenantId);
+        var restrictions = new HashMap<String, Set<String>>();
+        if (config != null) {
+            decodeFieldAccess(config.fieldAccess()).forEach((code, ids) -> restrictions.put(code,
+                    ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.toUnmodifiableSet())));
+        }
+        return new FieldAccess(config == null ? 0 : config.version(), restrictions, mapper.fieldRoles(tenantId));
+    }
+
+    @Transactional
+    public Configuration updateFieldAccess(UpdateFieldAccess command) {
+        long tenantId = TenantContext.require().tenantId();
+        var config = lock(tenantId, command.version());
+        var restrictions = new HashMap<>(decodeFieldAccess(config.fieldAccess()));
+        boolean known = view(config).fields().stream().anyMatch(field -> field.code().equals(command.code()))
+                || restrictions.containsKey(command.code())
+                || (config.publishedRevisionId() != null && definition(tenantId, config.publishedRevisionId())
+                    .stream().anyMatch(field -> field.code().equals(command.code())));
+        if (!known) throw new ApiException(CommonErrorCode.NOT_FOUND);
+        if (command.restricted()) {
+            var validIds = mapper.fieldRoles(tenantId).stream().map(FieldRole::id)
+                    .collect(java.util.stream.Collectors.toSet());
+            if (command.roleIds().isEmpty() || !validIds.containsAll(command.roleIds())) {
+                throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "请选择本租户有效角色");
+            }
+            restrictions.put(command.code(), command.roleIds().stream().map(Long::parseLong)
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet()));
+        } else {
+            restrictions.remove(command.code());
+        }
+        mapper.saveFieldAccess(tenantId, encode(restrictions));
+        append("SUPPLIER_FORM_FIELD_ACCESS_UPDATE", tenantId,
+                Map.of("code", command.code(), "restricted", command.restricted(), "roleIds", command.roleIds()));
+        return get();
     }
 
     @Transactional
@@ -137,7 +191,7 @@ public class SupplierFormService {
     @Transactional(readOnly = true)
     public RecordFields fields(long supplierId) {
         var supplier = suppliers.get(supplierId);
-        return fields(supplierId, supplier.version(), false, canEdit(supplier));
+        return visibleFields(fields(supplierId, supplier.version(), false, canEdit(supplier)), decodeFieldAccess(mapper.fieldAccess(TenantContext.require().tenantId())));
     }
 
     @Transactional
@@ -151,14 +205,53 @@ public class SupplierFormService {
         if (current.version() != command.version() || !command.revisionId().equals(current.revisionId())) {
             throw new ApiException(CommonErrorCode.CONFLICT, "档案或字段版本已更新，请重新打开详情");
         }
-        validateValues(current.fields(), command.values());
+        var access = decodeFieldAccess(mapper.lockFieldAccess(actor.tenantId()));
+        var visible = visibleFields(current, access);
+        requireWritableFields(visible, command.values());
+        var merged = new HashMap<>(current.values());
+        visible.fields().forEach(field -> merged.remove(field.code()));
+        merged.putAll(command.values());
+        if (current.fields().stream().anyMatch(field -> field.required() && !visible.fields().contains(field)
+                && merged.getOrDefault(field.code(), "").isBlank())) {
+            throw new ApiException(CommonErrorCode.FORBIDDEN, "当前权限无法完成供应商扩展字段保存");
+        }
+        validateValues(current.fields(), merged);
         if (mapper.saveValues(actor.tenantId(), supplierId, command.version(), command.revisionId(),
-                encode(command.values()), actor.actorId()) != 1) {
+                encode(merged), actor.actorId()) != 1) {
             throw new ApiException(CommonErrorCode.CONFLICT);
         }
         audit.append(new AuditService.AuditCommand("SUPPLIER_CUSTOM_FIELDS_UPDATE", "SUPPLIER", supplierId,
                 null, Map.of(), Map.of("revisionId", command.revisionId()), null, null));
-        return new RecordFields(current.revisionId(), current.version() + 1, current.fields(), command.values(), current.canEdit());
+        return visibleFields(new RecordFields(current.revisionId(), current.version() + 1, current.fields(), merged, current.canEdit()), access);
+    }
+
+    private Map<String, Set<Long>> decodeFieldAccess(String policy) {
+        if (policy == null) return Map.of();
+        try {
+            return json.readValue(policy, new TypeReference<>() {});
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Invalid supplier field access policy", e);
+        }
+    }
+
+    private RecordFields visibleFields(RecordFields record, Map<String, Set<Long>> access) {
+        if (access.isEmpty()) return record;
+        var roles = AuthorizationContext.require().activeTenantRoleIds();
+        var allowed = record.fields().stream().filter(field -> !access.containsKey(field.code())
+                || access.get(field.code()).stream().anyMatch(roles::contains)).toList();
+        var values = new HashMap<String, String>();
+        for (Field field : allowed) {
+            if (record.values().containsKey(field.code())) values.put(field.code(), record.values().get(field.code()));
+        }
+        return new RecordFields(record.revisionId(), record.version(), allowed, values, record.canEdit() && !allowed.isEmpty());
+    }
+
+    private void requireWritableFields(RecordFields allowed, Map<String, String> values) {
+        var codes = new HashSet<String>();
+        allowed.fields().forEach(field -> codes.add(field.code()));
+        if (!codes.containsAll(values.keySet())) {
+            throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "存在不可写入或未定义的扩展字段");
+        }
     }
 
     private void validateValues(List<Field> definition, Map<String, String> values) {

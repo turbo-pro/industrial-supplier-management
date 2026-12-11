@@ -17,7 +17,8 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         String route = "/api/supplier-form-configuration";
         assertThat(request("GET", route, reader, null, null).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(ok(request("GET", route, admin, null, null)).path("version").asInt()).isZero();
-        var fields = List.of(Map.of("code", "ext_region", "label", "服务区域", "required", true));
+        var fields = List.of(Map.of("code", "ext_region", "label", "服务区域", "required", true),
+                Map.of("code", "ext_note", "label", "备注", "required", false));
         var draft = Map.of("version", 0, "fields", fields);
         assertThat(ok(request("PUT", route + "/draft", admin, "draft", draft)).path("version").asInt()).isOne();
         var duplicate = Map.of("version", 1, "fields", List.of(fields.get(0), fields.get(0)));
@@ -25,7 +26,7 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         var intactDraft = ok(request("GET", route, admin, null, null));
         assertThat(intactDraft.path("version").asInt()).isOne();
-        assertThat(intactDraft.path("fields").size()).isOne();
+        assertThat(intactDraft.path("fields").size()).isEqualTo(2);
         var beforePublish = ok(request("GET", "/api/suppliers/creation-fields", admin, null, null));
         assertThat(beforePublish.path("revisionId").isNull()).isTrue();
         assertThat(beforePublish.path("fields").isEmpty()).isTrue();
@@ -125,6 +126,40 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
                 .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(request("POST", route + "/restore", other, "foreign-restore",
                 Map.of("version", 0, "revisionId", revision)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        String accessRoute = route + "/field-access";
+        String adminRole = jdbc.queryForObject("""
+                SELECT CAST(id AS CHAR) FROM iam_role WHERE tenant_id=? AND role_code='TENANT_ADMIN'
+                """, String.class, tenant.tenant());
+        var limited = Map.of("version", 5, "code", "ext_region", "restricted", true, "roleIds", List.of(adminRole));
+        assertThat(request("PUT", accessRoute, reader, "reader-policy", limited).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(ok(request("PUT", accessRoute, admin, "restrict-region", limited)).path("version").asInt())
+                .isEqualTo(6);
+        assertThat(ok(request("GET", accessRoute, admin, null, null)).path("restrictions")
+                .path("ext_region").get(0).asText()).isEqualTo(adminRole);
+        var hidden = ok(request("GET", recordRoute, reader, null, null));
+        assertThat(hidden.path("fields").findValuesAsText("code")).containsExactly("ext_note");
+        assertThat(hidden.path("values").isEmpty()).isTrue();
+        assertThat(hidden.path("canEdit").asBoolean()).isFalse();
+        assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(saved);
+        jdbc.update("""
+                INSERT INTO iam_role_permission(tenant_id,role_id,permission_id)
+                SELECT r.tenant_id,r.id,p.id FROM iam_role r CROSS JOIN sys_permission p
+                WHERE r.tenant_id=? AND r.role_code='PREF_READER' AND p.permission_code='supplier:master:update'
+                """, tenant.tenant());
+        assertThat(request("PUT", recordRoute, reader, null, Map.of("version", 1, "revisionId", revision,
+                "values", Map.of("ext_region", "无权修改"))).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        var limitedSave = ok(request("PUT", recordRoute, reader, null, Map.of("version", 1, "revisionId", revision,
+                "values", Map.of("ext_note", "保留备注"))));
+        assertThat(limitedSave.path("values").has("ext_region")).isFalse();
+        var preserved = ok(request("GET", recordRoute, admin, null, null));
+        assertThat(preserved.path("values").path("ext_region").asText()).isEqualTo("华东");
+        assertThat(preserved.path("values").path("ext_note").asText()).isEqualTo("保留备注");
+        assertThat(request("PUT", accessRoute, admin, "stale-policy", limited).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        var unrestricted = Map.of("version", 6, "code", "ext_region", "restricted", false, "roleIds", List.of());
+        ok(request("PUT", accessRoute, admin, "unrestrict-region", unrestricted));
+        assertThat(ok(request("GET", recordRoute, reader, null, null)).path("values")).isEqualTo(preserved.path("values"));
         assertThat(jdbc.update("UPDATE sup_supplier SET status='EXITED' WHERE tenant_id=? AND id=?",
                 tenant.tenant(), Long.parseLong(created.path("id").asText()))).isOne();
         String exitedRoute = "/api/suppliers/" + created.path("id").asText() + "/custom-fields";

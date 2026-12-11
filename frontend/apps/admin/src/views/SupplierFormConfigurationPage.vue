@@ -106,6 +106,68 @@ const historyBusy = ref(false);
 const historyError = ref('');
 const retryHistory = ref<() => Promise<void>>();
 
+const accessField = ref<Field>();
+const accessOpen = ref(false);
+const accessBusy = ref(false);
+const accessError = ref('');
+const accessVersion = ref<number>();
+const accessRoles = ref<{ id: string; name: string }[]>([]);
+const accessRestricted = ref(false);
+const accessRoleIds = ref<string[]>([]);
+let accessAttempt: { payload: string; key: string } | undefined;
+
+async function openFieldAccess(field: Field) {
+  accessField.value = { ...field };
+  accessOpen.value = true;
+  accessBusy.value = true;
+  accessVersion.value = undefined;
+  accessError.value = '';
+  try {
+    const { data, error } = await session.client.GET('/supplier-form-configuration/field-access');
+    if (error || !data?.data) throw new Error(error?.error.message ?? '字段授权读取失败');
+    const policy = data.data;
+    accessRoles.value = policy.roles;
+    accessRestricted.value = Object.prototype.hasOwnProperty.call(policy.restrictions, field.code);
+    accessRoleIds.value = policy.restrictions[field.code] ?? [];
+    accessVersion.value = policy.version;
+  } catch (e) {
+    accessError.value = e instanceof Error ? e.message : '字段授权读取失败';
+  } finally {
+    accessBusy.value = false;
+  }
+}
+
+async function saveFieldAccess() {
+  if (!accessField.value || accessBusy.value || accessVersion.value === undefined) return;
+  const body = {
+    code: accessField.value.code, version: accessVersion.value, restricted: accessRestricted.value,
+    roleIds: accessRestricted.value ? [...accessRoleIds.value].sort() : [],
+  };
+  const payload = JSON.stringify(body);
+  if (accessAttempt?.payload !== payload) accessAttempt = { payload, key: crypto.randomUUID() };
+  accessBusy.value = true;
+  accessError.value = '';
+  try {
+    const { data, error, response } = await session.client.PUT('/supplier-form-configuration/field-access', {
+      params: { header: { 'Idempotency-Key': accessAttempt.key } }, body,
+    });
+    if (response.status === 409) {
+      accessVersion.value = undefined;
+      accessError.value = '配置已更新，请重新读取字段授权后核对。';
+      return;
+    }
+    if (error || !data?.data) throw new Error(error?.error.message ?? '字段授权保存失败');
+    accessAttempt = undefined;
+    accessOpen.value = false;
+    await run('load');
+    notice.value = '字段授权已更新。';
+  } catch (e) {
+    accessError.value = e instanceof Error ? e.message : '字段授权保存失败';
+  } finally {
+    accessBusy.value = false;
+  }
+}
+
 function moveField(index: number, direction: -1 | 1) {
   const target = index + direction;
   if (busy.value || target < 0 || target >= fields.value.length) return;
@@ -285,6 +347,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
               @click="moveField(index, -1)">上移</el-button>
             <el-button :aria-label="`下移字段 ${index + 1}`" :disabled="busy || index === fields.length - 1"
               @click="moveField(index, 1)">下移</el-button>
+            <el-button :disabled="busy || dirty || versionConflict" @click="openFieldAccess(field)">字段授权</el-button>
             <el-button link type="danger" :aria-label="`移除字段 ${index + 1}`" @click="fields.splice(index, 1)">移除字段</el-button>
           </div>
         </el-card>
@@ -297,6 +360,34 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
       </div>
       <p v-if="dirty">保存修改后可以预览并发布。</p>
     </template>
+    <el-dialog v-model="accessOpen" append-to-body :title="`字段授权 · ${accessField?.label ?? ''}`"
+      width="min(520px, calc(100vw - 32px))" :close-on-click-modal="false"
+      :close-on-press-escape="!accessBusy" :show-close="!accessBusy">
+      <p v-if="accessBusy" role="status">正在处理授权…</p>
+      <el-alert v-if="accessError" :title="accessError" type="error" :closable="false" />
+      <el-button v-if="accessError && accessVersion === undefined && accessField"
+        :disabled="accessBusy" @click="openFieldAccess(accessField)">重新读取授权</el-button>
+      <el-form v-if="accessVersion !== undefined" label-position="top" :disabled="accessBusy">
+        <el-form-item label="可见范围">
+          <el-radio-group v-model="accessRestricted">
+            <el-radio :value="false">有档案权限的账号</el-radio>
+            <el-radio :value="true">指定角色</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="accessRestricted" label="授权角色" required>
+          <el-select v-model="accessRoleIds" multiple filterable style="width: 100%">
+            <el-option v-for="role in accessRoles" :key="role.id" :label="role.name" :value="role.id" />
+          </el-select>
+        </el-form-item>
+        <p>保存后立即生效，包含历史档案。编辑仍需档案更新权限。</p>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="accessBusy" @click="accessOpen = false">取消</el-button>
+        <el-button type="primary" :loading="accessBusy"
+          :disabled="accessVersion === undefined || (accessRestricted && !accessRoleIds.length)"
+          @click="saveFieldAccess">保存授权</el-button>
+      </template>
+    </el-dialog>
     <el-dialog v-model="historyOpen" append-to-body title="发布历史" width="min(560px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!busy && !historyBusy" :show-close="!busy && !historyBusy">
       <p v-if="historyBusy" role="status">正在读取版本…</p>

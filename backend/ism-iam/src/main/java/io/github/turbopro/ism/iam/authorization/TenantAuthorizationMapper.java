@@ -10,6 +10,14 @@ import java.util.Set;
 @Mapper
 public interface TenantAuthorizationMapper extends TenantScopedMapper {
     @Select("""
+        SELECT DISTINCT r.id
+        FROM iam_user_role ur
+        JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.status='ACTIVE'
+        WHERE ur.tenant_id=#{tenantId} AND ur.user_id=#{userId}
+        """)
+    List<Long> activeTenantRoleIds(long tenantId, long userId);
+
+    @Select("""
         <script>SELECT DISTINCT p.permission_code
         FROM iam_user_role ur
         JOIN iam_role r ON r.tenant_id=ur.tenant_id AND r.id=ur.role_id AND r.status='ACTIVE'

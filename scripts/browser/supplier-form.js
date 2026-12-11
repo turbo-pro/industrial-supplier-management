@@ -120,6 +120,22 @@ async page => {
     if (await readOnlyFields.getByRole('button', { name: '编辑扩展字段' }).count()) {
       throw new Error('Read-only role received a field editing control');
     }
+    await page.goto(base + '/system/supplier-form');
+    await page.getByRole('button', { name: '字段授权', exact: true }).click();
+    const access = page.getByRole('dialog', { name: /字段授权/ });
+    await access.getByText('指定角色', { exact: true }).click();
+    await access.getByRole('combobox', { name: '授权角色' }).press('ArrowDown');
+    await page.getByRole('option', { name: '租户管理员', exact: true }).click();
+    await access.getByRole('button', { name: '保存授权' }).click();
+    await page.getByText('字段授权已更新。', { exact: true }).waitFor();
+    await reader.reload();
+    await reader.getByRole('row').filter({ hasText: 'FORM-BROWSER' })
+      .getByRole('button', { name: '详情', exact: true }).click();
+    await readOnlyFields.getByText('暂无已发布的扩展字段', { exact: true }).waitFor();
+    if (await readOnlyFields.getByText('华北', { exact: true }).count()
+        || await readOnlyFields.getByText('服务区域', { exact: true }).count()) {
+      throw new Error('Restricted field remained visible to the reader');
+    }
   } finally {
     await readerContext.close();
   }

@@ -34,6 +34,20 @@ public class SupplierFormController {
         return responses.success(service.get());
     }
 
+    @GetMapping("/field-access")
+    @RequiresPermission("system:setting:manage")
+    ApiResponse<SupplierFormService.FieldAccess> getFieldAccess() {
+        return responses.success(service.getFieldAccess());
+    }
+
+    @PutMapping("/field-access")
+    @RequiresPermission("system:setting:manage")
+    ApiResponse<SupplierFormService.Configuration> updateFieldAccess(@RequestHeader("Idempotency-Key") String key,
+            @Valid @RequestBody SupplierFormService.UpdateFieldAccess command) {
+        return responses.success(once("SUPPLIER_FORM_FIELD_ACCESS_UPDATE", key, command,
+                () -> service.updateFieldAccess(command)));
+    }
+
     @PutMapping("/draft")
     @RequiresPermission("system:setting:manage")
     ApiResponse<SupplierFormService.Configuration> save(@RequestHeader("Idempotency-Key") String key,

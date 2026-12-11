@@ -3333,6 +3333,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supplier-form-configuration/field-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSupplierFormFieldAccess"];
+        put: operations["updateSupplierFormFieldAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supplier-form-configuration/history": {
         parameters: {
             query?: never;
@@ -4754,6 +4770,24 @@ export interface components {
         };
         SupplierFormDraft: components["schemas"]["SupplierFormPublish"] & {
             fields: components["schemas"]["SupplierFormField"][];
+        };
+        SupplierFormFieldAccessResponse: {
+            data: {
+                version: number;
+                restrictions: {
+                    [key: string]: string[];
+                };
+                roles: {
+                    id: string;
+                    name: string;
+                }[];
+            };
+        };
+        UpdateSupplierFormFieldAccess: {
+            version: number;
+            code: string;
+            restricted: boolean;
+            roleIds: string[];
         };
         SupplierFormConfigurationResponse: components["schemas"]["SuccessEnvelope"] & {
             data: components["schemas"]["SupplierFormDraft"] & {
@@ -15292,6 +15326,58 @@ export interface operations {
                 };
             };
             403: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    getSupplierFormFieldAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current field restrictions and active tenant roles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormFieldAccessResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+        };
+    };
+    updateSupplierFormFieldAccess: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique request key retained for 24 hours; retries must use the same request body. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSupplierFormFieldAccess"];
+            };
+        };
+        responses: {
+            /** @description Field access policy updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormConfigurationResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };
     };

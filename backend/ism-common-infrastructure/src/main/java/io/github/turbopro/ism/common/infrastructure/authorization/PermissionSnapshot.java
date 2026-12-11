@@ -6,12 +6,18 @@ import java.util.Set;
 public record PermissionSnapshot(
         Set<String> actions,
         Map<String, DataScope> dataScopes,
-        Set<String> fields) {
+        Set<String> fields,
+        Set<Long> activeTenantRoleIds) {
+
+    public PermissionSnapshot(Set<String> actions, Map<String, DataScope> dataScopes, Set<String> fields) {
+        this(actions, dataScopes, fields, Set.of());
+    }
 
     public PermissionSnapshot {
         actions = actions == null ? Set.of() : Set.copyOf(actions);
         dataScopes = dataScopes == null ? Map.of() : Map.copyOf(dataScopes);
         fields = fields == null ? Set.of() : Set.copyOf(fields);
+        activeTenantRoleIds = activeTenantRoleIds == null ? Set.of() : Set.copyOf(activeTenantRoleIds);
     }
 
     public static PermissionSnapshot denyAll() {
