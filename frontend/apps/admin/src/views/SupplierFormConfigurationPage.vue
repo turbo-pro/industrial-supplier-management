@@ -180,6 +180,41 @@ const coreLoading = ref(false);
 const coreError = ref('');
 const coreFields = ref<{ code: string; label: string; behavior: string }[]>([]);
 
+const coreSaving = ref(false);
+const coreVersion = ref<number>();
+const coreLabels = ref<Record<string, string>>({});
+let coreAttempt: { payload: string; key: string } | undefined;
+
+async function saveCoreLabels() {
+  if (coreVersion.value === undefined || coreSaving.value || dirty.value) return;
+  coreSaving.value = true;
+  coreError.value = '';
+  try {
+    const labels = Object.fromEntries(Object.entries(coreLabels.value)
+      .map(([code, label]) => [code, label.trim()]).filter(([, label]) => label));
+    const body = { version: coreVersion.value, labels };
+    const payload = JSON.stringify(body);
+    if (coreAttempt?.payload !== payload) coreAttempt = { payload, key: crypto.randomUUID() };
+    const result = await session.client.PUT('/supplier-form-configuration/core-labels', {
+      params: { header: { 'Idempotency-Key': coreAttempt.key } }, body,
+    });
+    if (result.response.status === 409) {
+      coreVersion.value = undefined;
+      coreError.value = '配置版本已变化，请重新读取后核对。';
+      return;
+    }
+    if (result.error || !result.data?.data) throw new Error(result.error?.error.message ?? '保存显示名称失败');
+    coreAttempt = undefined;
+    coreOpen.value = false;
+    await run('load');
+    notice.value = '核心字段名称草稿已保存，发布后生效。';
+  } catch (e) {
+    coreError.value = e instanceof Error ? e.message : '保存显示名称失败';
+  } finally {
+    coreSaving.value = false;
+  }
+}
+
 async function openCoreFields() {
   if (coreLoading.value) return;
   coreOpen.value = true;
@@ -187,9 +222,16 @@ async function openCoreFields() {
   coreError.value = '';
   coreFields.value = [];
   try {
-    const { data, error } = await session.client.GET('/supplier-form-configuration/core-fields');
-    if (error || !data?.data) throw new Error(error?.error.message ?? '读取核心字段失败');
-    coreFields.value = data.data;
+    coreVersion.value = undefined;
+    const [catalog, draft] = await Promise.all([
+      session.client.GET('/supplier-form-configuration/core-fields'),
+      session.client.GET('/supplier-form-configuration/core-labels'),
+    ]);
+    if (catalog.error || !catalog.data?.data) throw new Error(catalog.error?.error.message ?? '读取核心字段失败');
+    if (draft.error || !draft.data?.data) throw new Error(draft.error?.error.message ?? '读取显示名称草稿失败');
+    coreFields.value = catalog.data.data;
+    coreLabels.value = draft.data.data.labels;
+    coreVersion.value = draft.data.data.version;
   } catch (e) {
     coreError.value = e instanceof Error ? e.message : '读取核心字段失败';
   } finally {
@@ -399,18 +441,31 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
       </div>
       <p v-if="dirty">保存修改后可以预览并发布。</p>
     </template>
-    <el-dialog v-model="coreOpen" append-to-body title="供应商核心字段" width="min(620px, calc(100vw - 32px))">
+    <el-dialog v-model="coreOpen" append-to-body title="供应商核心字段" width="min(760px, calc(100vw - 32px))"
+      :close-on-click-modal="false" :show-close="!coreSaving" :close-on-press-escape="!coreSaving">
       <p v-if="coreLoading" role="status">正在读取核心字段…</p>
-      <template v-else-if="coreError">
+      <template v-if="coreError">
         <el-alert :title="coreError" type="error" :closable="false" />
-        <el-button @click="openCoreFields">重试读取</el-button>
+        <el-button v-if="coreVersion === undefined" @click="openCoreFields">重试读取</el-button>
       </template>
-      <el-table v-else :data="coreFields" row-key="code" max-height="55vh">
+      <el-table v-if="!coreLoading && coreFields.length" :data="coreFields" row-key="code" max-height="55vh">
         <el-table-column prop="label" label="名称" min-width="110" />
         <el-table-column prop="code" label="编码" min-width="120" />
         <el-table-column prop="behavior" label="系统规则" min-width="180" />
+        <el-table-column label="显示名称草稿" min-width="160">
+          <template #default="{ row }">
+            <el-input v-if="row.code !== 'status' && row.code !== 'version'" v-model="coreLabels[row.code]"
+              :aria-label="`显示名称：${row.label}`" :placeholder="row.label" maxlength="80"
+              :disabled="coreSaving || dirty || coreVersion === undefined" />
+            <span v-else>系统固定</span>
+          </template>
+        </el-table-column>
       </el-table>
-      <template #footer><el-button @click="coreOpen = false">关闭</el-button></template>
+      <template #footer>
+        <el-button :disabled="coreSaving" @click="coreOpen = false">关闭</el-button>
+        <el-button type="primary" :loading="coreSaving" :disabled="coreVersion === undefined || dirty"
+          @click="saveCoreLabels">保存名称草稿</el-button>
+      </template>
     </el-dialog>
     <el-dialog v-model="accessOpen" append-to-body :title="`字段授权 · ${accessField?.label ?? ''}`"
       width="min(520px, calc(100vw - 32px))" :close-on-click-modal="false"

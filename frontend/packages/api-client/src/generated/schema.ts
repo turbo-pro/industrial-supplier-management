@@ -3333,6 +3333,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/suppliers/core-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublishedSupplierCoreLabels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/supplier-form-configuration/core-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSupplierCoreLabelDraft"];
+        put: operations["saveSupplierCoreLabelDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supplier-form-configuration/core-fields": {
         parameters: {
             query?: never;
@@ -4775,6 +4807,20 @@ export interface components {
                 id: string;
                 fields: components["schemas"]["SupplierFormField"][];
             };
+        };
+        PublishedSupplierCoreLabelsResponse: {
+            data: {
+                [key: string]: string;
+            };
+        };
+        SupplierCoreLabelDraft: {
+            version: number;
+            labels: {
+                [key: string]: string;
+            };
+        };
+        SupplierCoreLabelDraftResponse: {
+            data: components["schemas"]["SupplierCoreLabelDraft"];
         };
         SupplierFormField: {
             code: string;
@@ -15348,6 +15394,78 @@ export interface operations {
                     "application/json": components["schemas"]["SupplierFormConfigurationResponse"];
                 };
             };
+            403: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    getPublishedSupplierCoreLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published display labels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedSupplierCoreLabelsResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+        };
+    };
+    getSupplierCoreLabelDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Draft core display labels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierCoreLabelDraftResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+        };
+    };
+    saveSupplierCoreLabelDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique request key retained for 24 hours; retries must use the same request body. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierCoreLabelDraft"];
+            };
+        };
+        responses: {
+            /** @description Draft labels saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierFormConfigurationResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
             403: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };

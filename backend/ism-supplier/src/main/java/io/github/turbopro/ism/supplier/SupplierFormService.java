@@ -38,6 +38,48 @@ public class SupplierFormService {
         return CORE_FIELDS;
     }
 
+    public record CoreLabels(Map<String, String> labels, int version) {}
+    public record UpdateCoreLabels(@Min(0) int version,
+            @NotNull @Size(max = 6) Map<@NotBlank String, @NotBlank @Size(max = 80) String> labels) {}
+
+    public CoreLabels draftCoreLabels() {
+        var config = mapper.find(TenantContext.require().tenantId());
+        return new CoreLabels(config == null ? Map.of() : decodeLabels(config.draftCoreLabels()),
+                config == null ? 0 : config.version());
+    }
+
+    @Transactional
+    public Configuration saveCoreLabels(UpdateCoreLabels command) {
+        long tenantId = TenantContext.require().tenantId();
+        lock(tenantId, command.version());
+        var labels = new HashMap<String, String>();
+        for (var entry : command.labels().entrySet()) {
+            boolean configurable = CORE_FIELDS.stream().anyMatch(field -> field.code().equals(entry.getKey())
+                    && !Set.of("status", "version").contains(field.code()));
+            if (!configurable) throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "该核心字段名称不可配置");
+            labels.put(entry.getKey(), entry.getValue().strip());
+        }
+        mapper.saveCoreLabels(tenantId, encode(labels));
+        append("SUPPLIER_FORM_CORE_LABELS_SAVE", tenantId, Map.of("codes", labels.keySet(), "version", command.version() + 1));
+        return get();
+    }
+
+    private Map<String, String> decodeLabels(String value) {
+        if (value == null) return Map.of();
+        try {
+            return json.readValue(value, new TypeReference<>() {});
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Invalid supplier core field labels", e);
+        }
+    }
+
+    public Map<String, String> currentCoreLabels() {
+        long tenantId = TenantContext.require().tenantId();
+        var config = mapper.find(tenantId);
+        return config == null || config.publishedRevisionId() == null ? Map.of()
+                : decodeLabels(mapper.revisionCoreLabels(tenantId, config.publishedRevisionId()));
+    }
+
     public enum FieldType { TEXT, DECIMAL, DATE }
 
     public record Field(@NotBlank @Pattern(regexp = "ext_[a-z][a-z0-9_]{0,59}") String code,
@@ -176,7 +218,7 @@ public class SupplierFormService {
         var actor = TenantContext.require();
         var draft = lock(actor.tenantId(), command.version());
         long revision = ids.nextId();
-        mapper.addRevision(actor.tenantId(), revision, draft.draftDefinition(), actor.actorId());
+        mapper.addRevision(actor.tenantId(), revision, draft.draftDefinition(), actor.actorId(), draft.draftCoreLabels());
         mapper.publish(actor.tenantId(), revision);
         append("SUPPLIER_FORM_PUBLISH", actor.tenantId(),
                 Map.of("revisionId", Long.toString(revision), "version", command.version() + 1));

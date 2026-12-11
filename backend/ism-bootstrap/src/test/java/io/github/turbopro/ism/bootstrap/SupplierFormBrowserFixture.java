@@ -51,7 +51,7 @@ class SupplierFormBrowserFixture extends SiteProjectSupport {
                 """, String.class, f.tenant())).isEqualTo("华南");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sup_supplier s JOIN sup_custom_form_config c
-                ON s.tenant_id=c.tenant_id AND s.custom_form_revision_id=c.published_revision_id
+                ON s.tenant_id=c.tenant_id AND s.custom_form_revision_id<>c.published_revision_id
                 WHERE s.tenant_id=? AND s.supplier_code='FORM-BROWSER'
                 """, Integer.class, f.tenant())).isOne();
         assertThat(jdbc.queryForObject("""
@@ -68,10 +68,16 @@ class SupplierFormBrowserFixture extends SiteProjectSupport {
                 SELECT JSON_UNQUOTE(JSON_EXTRACT(custom_field_values,'$.ext_review_date'))
                 FROM sup_supplier WHERE tenant_id=? AND supplier_code='FORM-BROWSER'
                 """, String.class, f.tenant())).isEqualTo("2026-12-09");
+        assertThat(jdbc.queryForObject("""
+                SELECT JSON_UNQUOTE(JSON_EXTRACT(r.core_labels,'$.name'))
+                FROM sup_custom_form_config c JOIN sup_custom_form_revision r
+                ON c.tenant_id=r.tenant_id AND c.published_revision_id=r.id
+                WHERE c.tenant_id=?
+                """, String.class, f.tenant())).isEqualTo("合作单位名称");
         assertThat(count("sup_supplier", f.tenant())).isEqualTo(2);
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_event
                 WHERE tenant_id=? AND action IN ('SUPPLIER_FORM_PUBLISH','SUPPLIER_CUSTOM_FIELDS_UPDATE')
-                """, Integer.class, f.tenant())).isEqualTo(5);
+                """, Integer.class, f.tenant())).isEqualTo(6);
     }
 }

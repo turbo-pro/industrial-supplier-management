@@ -171,4 +171,22 @@ async page => {
   await page.getByRole('button', { name: /新建供应商/ }).first().click();
   await dialog.getByRole('textbox', { name: '服务区域', exact: true }).waitFor();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await page.goto(base + '/system/supplier-form');
+  await page.getByRole('button', { name: '查看核心字段' }).click();
+  await coreFields.getByRole('textbox', { name: '显示名称：供应商名称' }).fill('合作单位名称');
+  await coreFields.getByRole('button', { name: '保存名称草稿' }).click();
+  await page.getByText('核心字段名称草稿已保存，发布后生效。', { exact: true }).waitFor();
+  await page.goto(base + '/suppliers/master');
+  await page.getByRole('button', { name: /新建供应商/ }).first().click();
+  await dialog.getByRole('textbox', { name: /供应商名称/ }).waitFor();
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+
+  await page.goto(base + '/system/supplier-form');
+  await page.getByRole('button', { name: '预览并发布' }).click();
+  await page.getByRole('button', { name: '确认发布' }).click();
+  await page.getByText('字段版本已发布。', { exact: true }).waitFor();
+  await page.goto(base + '/suppliers/master');
+  await page.getByRole('button', { name: /新建供应商/ }).first().click();
+  await dialog.getByRole('textbox', { name: /合作单位名称/ }).waitFor();
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
 }

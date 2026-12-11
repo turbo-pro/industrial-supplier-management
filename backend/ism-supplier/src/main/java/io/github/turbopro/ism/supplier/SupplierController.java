@@ -32,6 +32,12 @@ public class SupplierController {
             @Valid @RequestBody SupplierFormService.SaveValues command) {
         return responses.success(forms.saveValues(id, command));
     }
+    @GetMapping("/core-labels")
+    @RequiresPermission("supplier:master:view")
+    ApiResponse<java.util.Map<String, String>> currentCoreLabels() {
+        return responses.success(forms.currentCoreLabels());
+    }
+
     @GetMapping("/creation-fields")
     @RequiresPermission("supplier:master:create")
     ApiResponse<SupplierFormService.RecordFields> creationFields() {

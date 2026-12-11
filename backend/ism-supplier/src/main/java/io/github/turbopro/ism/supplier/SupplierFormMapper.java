@@ -5,10 +5,10 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 interface SupplierFormMapper extends TenantScopedMapper {
-    record Config(int version, String draftDefinition, String publishedRevisionId, String fieldAccess) {}
+    record Config(int version, String draftDefinition, String publishedRevisionId, String fieldAccess, String draftCoreLabels) {}
 
     @Select("""
-            SELECT version, draft_definition, CAST(published_revision_id AS CHAR) AS published_revision_id, field_access
+            SELECT version, draft_definition, CAST(published_revision_id AS CHAR) AS published_revision_id, field_access, draft_core_labels
             FROM sup_custom_form_config WHERE tenant_id=#{tenantId}
             """)
     Config find(long tenantId);
@@ -41,7 +41,7 @@ interface SupplierFormMapper extends TenantScopedMapper {
     int ensure(long tenantId);
 
     @Select("""
-            SELECT version, draft_definition, CAST(published_revision_id AS CHAR) AS published_revision_id, field_access
+            SELECT version, draft_definition, CAST(published_revision_id AS CHAR) AS published_revision_id, field_access, draft_core_labels
             FROM sup_custom_form_config WHERE tenant_id=#{tenantId} FOR UPDATE
             """)
     Config lock(long tenantId);
@@ -52,11 +52,20 @@ interface SupplierFormMapper extends TenantScopedMapper {
             """)
     int save(long tenantId, String definition);
 
-    @Insert("""
-            INSERT INTO sup_custom_form_revision(tenant_id,id,definition,published_by)
-            VALUES(#{tenantId},#{id},#{definition},#{actorId})
+    @Update("""
+            UPDATE sup_custom_form_config SET draft_core_labels=#{labels},version=version+1
+            WHERE tenant_id=#{tenantId}
             """)
-    int addRevision(long tenantId, long id, String definition, long actorId);
+    int saveCoreLabels(long tenantId, String labels);
+
+    @Select("SELECT core_labels FROM sup_custom_form_revision WHERE tenant_id=#{tenantId} AND id=#{revisionId}")
+    String revisionCoreLabels(long tenantId, String revisionId);
+
+    @Insert("""
+            INSERT INTO sup_custom_form_revision(tenant_id,id,definition,published_by,core_labels)
+            VALUES(#{tenantId},#{id},#{definition},#{actorId},#{coreLabels})
+            """)
+    int addRevision(long tenantId, long id, String definition, long actorId, String coreLabels);
 
     @Update("""
             UPDATE sup_custom_form_config SET published_revision_id=#{revisionId},version=version+1

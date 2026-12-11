@@ -40,6 +40,20 @@ public class SupplierFormController {
         return responses.success(service.coreFields());
     }
 
+    @GetMapping("/core-labels")
+    @RequiresPermission("system:setting:manage")
+    ApiResponse<SupplierFormService.CoreLabels> draftCoreLabels() {
+        return responses.success(service.draftCoreLabels());
+    }
+
+    @PutMapping("/core-labels")
+    @RequiresPermission("system:setting:manage")
+    ApiResponse<SupplierFormService.Configuration> saveCoreLabels(@RequestHeader("Idempotency-Key") String key,
+            @Valid @RequestBody SupplierFormService.UpdateCoreLabels command) {
+        return responses.success(once("SUPPLIER_FORM_CORE_LABELS_SAVE", key, command,
+                () -> service.saveCoreLabels(command)));
+    }
+
     @GetMapping("/field-access")
     @RequiresPermission("system:setting:manage")
     ApiResponse<SupplierFormService.FieldAccess> getFieldAccess() {
