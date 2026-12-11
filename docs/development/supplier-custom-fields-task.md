@@ -130,3 +130,5 @@ GAP-03 / CFG-008 核心字段目录。「字段与表单」增加受租户设置
 GAP-03 / CFG-008 核心字段显示名称。管理员可在核心字段目录修改六个可录入字段的显示名称。GET/PUT /supplier-form-configuration/core-labels 使用原配置版本与幂等控制，名称存为草稿，发布时写入 V104 版本快照。管理端新建供应商读取 GET /suppliers/core-labels 的已发布名称。清空覆盖值时沿用系统名称，状态及版本名称由系统固定。管理端构建与真实 Chrome、隔离 MySQL 1/1 通过，验证草稿不生效、发布后新建界面显示新名称及版本快照入库。首轮修正了测试对必填标记的文本匹配。证据见 output/playwright/supplier-form-e2e-1796993949234/database-assertions.txt。回退时先停用名称配置入口并保留版本列。核心名称差异预览和其他档案页面继续跟踪。
 
 GAP-03 / CFG-008 核心名称差异预览。配置和历史版本接口返回对应核心名称快照，发布与恢复预览按字段编码列出覆盖名称及回退系统默认的差异。真实 Chrome 与隔离 MySQL 1/1 通过，覆盖仅名称变化的发布预览及历史恢复预览，管理端构建通过。证据见 output/playwright/supplier-form-e2e-1796994173637/database-assertions.txt。本轮为向后兼容接口增量，无迁移，可回退服务、客户端和页面提交。
+
+GAP-03 / CFG-008 核心名称档案联动。供应商详情与基础资料编辑读取租户当前发布的显示名称，关闭详情或切换会话时忽略迟到响应。名称读取失败时采用系统默认值。真实 Chrome 与隔离 MySQL 1/1 验证发布后新建、详情与编辑使用同一名称，管理端构建通过。证据见 output/playwright/supplier-form-e2e-1796994462074/database-assertions.txt。无接口或迁移变化，可独立回退本次页面及验收提交。

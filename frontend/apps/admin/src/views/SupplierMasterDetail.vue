@@ -11,6 +11,21 @@ type Save=components['schemas']['SaveSupplier'];
 const props=defineProps<{modelValue:boolean;supplierId?:string}>();
 const emit=defineEmits<{(e:'update:modelValue',value:boolean):void;(e:'changed'):void}>();
 const session=useSessionStore();
+const coreLabels = ref<Record<string, string>>({});
+let coreLabelRequest = 0;
+
+watch([() => props.modelValue, () => session.accessToken], async ([open, token]) => {
+  const request = ++coreLabelRequest;
+  coreLabels.value = {};
+  if (!open || !token) return;
+  try {
+    const { data } = await session.client.GET('/suppliers/core-labels');
+    if (request === coreLabelRequest && data?.data) coreLabels.value = data.data;
+  } catch {
+    // Default labels remain available if tenant display metadata cannot be read.
+  }
+}, { immediate: true });
+
 const detail=ref<Supplier|null>(null),form=ref<Save|null>(null),editing=ref(false),busy=ref(false);
 const categories=ref<components['schemas']['PurchaseCategory'][]>([]),categoryIds=ref<string[]>([]),categoryVersion=ref(0),categoryEditing=ref(false),categoryBusy=ref(false);
 const typeNames={MANUFACTURER:'生产商',TRADER:'贸易商',SERVICE_PROVIDER:'服务商',CONTRACTOR:'承包商',OTHER:'其他'};
@@ -62,10 +77,10 @@ async function changeStatus(status:'ACTIVE'|'SUSPENDED'){const d=detail.value;if
     <template v-if="detail">
       <template v-if="!editing">
         <el-descriptions :column="2" border>
-          <el-descriptions-item label="供应商名称">{{detail.name}}</el-descriptions-item><el-descriptions-item label="状态">{{statusNames[detail.status]}}</el-descriptions-item>
-          <el-descriptions-item label="简称">{{detail.shortName??'—'}}</el-descriptions-item><el-descriptions-item label="统一社会信用代码">{{detail.unifiedSocialCreditCode??'—'}}</el-descriptions-item>
-          <el-descriptions-item label="类型">{{typeNames[detail.type]}}</el-descriptions-item><el-descriptions-item label="风险">{{riskNames[detail.riskLevel]}}</el-descriptions-item>
-          <el-descriptions-item label="归属组织">{{session.organizationOptions.find(x=>x.id===detail?.organizationId)?.label??detail.organizationId}}</el-descriptions-item><el-descriptions-item label="行业">{{detail.industry??'—'}}</el-descriptions-item>
+          <el-descriptions-item :label="coreLabels.name || '供应商名称'">{{detail.name}}</el-descriptions-item><el-descriptions-item label="状态">{{statusNames[detail.status]}}</el-descriptions-item>
+          <el-descriptions-item label="简称">{{detail.shortName??'—'}}</el-descriptions-item><el-descriptions-item :label="coreLabels.unifiedSocialCreditCode || '统一社会信用代码'">{{detail.unifiedSocialCreditCode??'—'}}</el-descriptions-item>
+          <el-descriptions-item :label="coreLabels.type || '类型'">{{typeNames[detail.type]}}</el-descriptions-item><el-descriptions-item label="风险">{{riskNames[detail.riskLevel]}}</el-descriptions-item>
+          <el-descriptions-item :label="coreLabels.organizationId || '归属组织'">{{session.organizationOptions.find(x=>x.id===detail?.organizationId)?.label??detail.organizationId}}</el-descriptions-item><el-descriptions-item label="行业">{{detail.industry??'—'}}</el-descriptions-item>
           <el-descriptions-item label="地址" :span="2">{{[detail.province,detail.city,detail.address].filter(Boolean).join(' ')||'—'}}</el-descriptions-item>
           <el-descriptions-item label="法人">{{detail.legalRepresentative??'—'}}</el-descriptions-item><el-descriptions-item label="注册资本">{{detail.registeredCapital??'—'}} {{detail.currency??''}}</el-descriptions-item>
           <el-descriptions-item label="成立日期">{{detail.establishedDate??'—'}}</el-descriptions-item><el-descriptions-item label="网站">{{detail.website??'—'}}</el-descriptions-item>
@@ -82,9 +97,9 @@ async function changeStatus(status:'ACTIVE'|'SUSPENDED'){const d=detail.value;if
       </template>
       <template v-else-if="form">
         <el-alert title="供应商编码不可修改；保存使用当前版本校验，已退出档案不可编辑。" type="info" :closable="false" style="margin-bottom:16px"/>
-        <el-form label-position="top"><el-row :gutter="14"><el-col :span="12"><el-form-item label="供应商名称 *"><el-input v-model="form.name" maxlength="200"/></el-form-item></el-col><el-col :span="12"><el-form-item label="简称"><el-input v-model="form.shortName" maxlength="100"/></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="统一社会信用代码"><el-input v-model="form.unifiedSocialCreditCode" maxlength="18"/></el-form-item></el-col><el-col :span="12"><el-form-item label="归属组织 *"><el-select v-model="form.organizationId" style="width:100%"><el-option v-for="item in session.organizationOptions" :key="item.id" :label="item.label" :value="item.id"/></el-select></el-form-item></el-col>
-          <el-col :span="8"><el-form-item label="类型"><el-select v-model="form.type"><el-option v-for="(name,key) in typeNames" :key="key" :label="name" :value="key"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="风险等级"><el-select v-model="form.riskLevel"><el-option v-for="(name,key) in riskNames" :key="key" :label="name" :value="key"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="行业"><el-input v-model="form.industry" maxlength="100"/></el-form-item></el-col>
+        <el-form label-position="top"><el-row :gutter="14"><el-col :span="12"><el-form-item :label="coreLabels.name || '供应商名称'" required><el-input v-model="form.name" maxlength="200"/></el-form-item></el-col><el-col :span="12"><el-form-item label="简称"><el-input v-model="form.shortName" maxlength="100"/></el-form-item></el-col>
+          <el-col :span="12"><el-form-item :label="coreLabels.unifiedSocialCreditCode || '统一社会信用代码'"><el-input v-model="form.unifiedSocialCreditCode" maxlength="18"/></el-form-item></el-col><el-col :span="12"><el-form-item :label="coreLabels.organizationId || '归属组织'" required><el-select v-model="form.organizationId" style="width:100%"><el-option v-for="item in session.organizationOptions" :key="item.id" :label="item.label" :value="item.id"/></el-select></el-form-item></el-col>
+          <el-col :span="8"><el-form-item :label="coreLabels.type || '类型'"><el-select v-model="form.type"><el-option v-for="(name,key) in typeNames" :key="key" :label="name" :value="key"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item :label="coreLabels.riskLevel || '风险等级'"><el-select v-model="form.riskLevel"><el-option v-for="(name,key) in riskNames" :key="key" :label="name" :value="key"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="行业"><el-input v-model="form.industry" maxlength="100"/></el-form-item></el-col>
           <el-col :span="8"><el-form-item label="省"><el-input v-model="form.province" maxlength="100"/></el-form-item></el-col><el-col :span="8"><el-form-item label="市"><el-input v-model="form.city" maxlength="100"/></el-form-item></el-col><el-col :span="8"><el-form-item label="地址"><el-input v-model="form.address" maxlength="300"/></el-form-item></el-col>
           <el-col :span="8"><el-form-item label="法人"><el-input v-model="form.legalRepresentative" maxlength="100"/></el-form-item></el-col><el-col :span="8"><el-form-item label="注册资本"><el-input-number v-model="form.registeredCapital" :min="0" :precision="2" style="width:100%"/></el-form-item></el-col><el-col :span="8"><el-form-item label="币种"><el-input v-model="form.currency" maxlength="3"/></el-form-item></el-col>
           <el-col :span="8"><el-form-item label="成立日期"><el-date-picker v-model="form.establishedDate" value-format="YYYY-MM-DD" style="width:100%"/></el-form-item></el-col><el-col :span="8"><el-form-item label="网站"><el-input v-model="form.website" maxlength="300"/></el-form-item></el-col><el-col :span="24"><el-form-item label="备注"><el-input v-model="form.remark" type="textarea" maxlength="1000" show-word-limit/></el-form-item></el-col>

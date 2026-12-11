@@ -191,6 +191,10 @@ async page => {
   await page.getByRole('button', { name: /新建供应商/ }).first().click();
   await dialog.getByRole('textbox', { name: /合作单位名称/ }).waitFor();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await row.getByRole('button', { name: '详情', exact: true }).click();
+  await page.getByText('合作单位名称', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '编辑档案', exact: true }).click();
+  await page.getByRole('textbox', { name: /合作单位名称/ }).waitFor();
   await page.goto(base + '/system/supplier-form');
   await page.getByRole('button', { name: '发布历史' }).click();
   await page.getByRole('button', { name: `查看版本 ${firstRevision}`, exact: true }).click();
