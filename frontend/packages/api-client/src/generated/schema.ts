@@ -4766,6 +4766,11 @@ export interface components {
             required: boolean;
             /** @description Optional display group for adjacent fields */
             group?: string;
+            /**
+             * @description Defaults to text when omitted
+             * @enum {string}
+             */
+            type?: "TEXT" | "DECIMAL" | "DATE";
         };
         SupplierFormPublish: {
             version: number;

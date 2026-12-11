@@ -6,6 +6,7 @@ import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
 type Field = components['schemas']['SupplierFormField'];
+const fieldTypeNames = { TEXT: '文本', DECIMAL: '数值', DATE: '日期' } as const;
 const session = useSessionStore();
 const fields = ref<Field[]>([]);
 const saved = ref<Field[]>([]);
@@ -27,6 +28,9 @@ const previewChanges = computed(() => {
     if (!old) return [`新增：${field.label}（${field.code}）`];
     const changes: string[] = [];
     if (old.field.label !== field.label) changes.push(`名称由「${old.field.label}」改为「${field.label}」`);
+    if ((old.field.type ?? 'TEXT') !== (field.type ?? 'TEXT')) {
+      changes.push(`类型由「${fieldTypeNames[old.field.type ?? 'TEXT']}」改为「${fieldTypeNames[field.type ?? 'TEXT']}」`);
+    }
     if ((old.field.group ?? '') !== (field.group ?? '')) {
       changes.push(`分组由「${old.field.group || '未分组'}」改为「${field.group || '未分组'}」`);
     }
@@ -343,6 +347,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
           <el-form-item :label="`显示名称 ${index + 1}`"
             :error="validationAttempted ? fieldErrors[index * 2 + 1]?.message : undefined">
             <el-input :id="`supplier-field-label-${index}`" v-model="field.label" :aria-label="`显示名称 ${index + 1}`" maxlength="80" />
+          </el-form-item>
+          <el-form-item :label="`字段类型 ${index + 1}`">
+            <el-select :model-value="field.type ?? 'TEXT'" @update:model-value="(value: Field['type']) => field.type = value">
+              <el-option v-for="(name, type) in fieldTypeNames" :key="type" :label="name" :value="type" />
+            </el-select>
           </el-form-item>
           <el-form-item :label="`显示分组 ${index + 1}`">
             <el-input :model-value="field.group ?? ''" maxlength="80" placeholder="选填"

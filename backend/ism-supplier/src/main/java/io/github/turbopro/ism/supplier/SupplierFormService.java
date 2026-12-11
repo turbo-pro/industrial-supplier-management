@@ -22,9 +22,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SupplierFormService {
+    public enum FieldType { TEXT, DECIMAL, DATE }
+
     public record Field(@NotBlank @Pattern(regexp = "ext_[a-z][a-z0-9_]{0,59}") String code,
                         @NotBlank @Size(max = 80) String label, boolean required,
-                        @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80) String group) {
+                        @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80) String group,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) FieldType type) {
         public Field {
             group = group == null || group.isBlank() ? null : group.trim();
         }
@@ -268,6 +271,21 @@ public class SupplierFormService {
             known.add(field.code());
             if (field.required() && values.getOrDefault(field.code(), "").isBlank()) {
                 throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "请填写：" + field.label());
+            }
+            String value = values.get(field.code());
+            if (value == null || value.isBlank() || field.type() == null) continue;
+            if (field.type() == FieldType.DECIMAL && !value.matches("-?[0-9]{1,18}(\\.[0-9]{1,6})?")) {
+                throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "请输入有效数值：" + field.label());
+            }
+            if (field.type() == FieldType.DATE) {
+                try {
+                    if (!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+                        throw new java.time.format.DateTimeParseException("Invalid date format", value, 0);
+                    }
+                    java.time.LocalDate.parse(value);
+                } catch (java.time.format.DateTimeParseException e) {
+                    throw new ApiException(CommonErrorCode.VALIDATION_FAILED, "请输入有效日期：" + field.label());
+                }
             }
         }
         if (!known.containsAll(values.keySet())) {

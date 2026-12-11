@@ -4833,6 +4833,7 @@ components:
         label: { type: string, maxLength: 80 }
         required: { type: boolean }
         group: { type: string, maxLength: 80, description: Optional display group for adjacent fields }
+        type: { type: string, enum: [TEXT, DECIMAL, DATE], description: Defaults to text when omitted }
     SupplierFormPublish:
       type: object
       required: [version]

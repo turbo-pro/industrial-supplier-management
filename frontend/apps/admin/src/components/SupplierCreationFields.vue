@@ -79,7 +79,8 @@ onMounted(load);
         <h4 v-if="field.group && field.group !== snapshot.fields[index - 1]?.group">{{ field.group }}</h4>
         <el-form-item :label="field.label" :required="field.required"
         :error="missingField === field.code && !values[field.code]?.trim() ? '请填写此字段' : undefined">
-        <el-input :id="`creation-${field.code}`" v-model="values[field.code]" :aria-label="field.label" maxlength="500" />
+        <el-input :id="`creation-${field.code}`" v-model="values[field.code]" :aria-label="field.label"
+          :type="field.type === 'DATE' ? 'date' : 'text'" :inputmode="field.type === 'DECIMAL' ? 'decimal' : undefined" maxlength="500" />
         </el-form-item>
       </template>
     </template>

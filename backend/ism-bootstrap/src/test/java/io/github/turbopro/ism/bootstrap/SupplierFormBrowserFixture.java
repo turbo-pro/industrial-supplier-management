@@ -64,6 +64,10 @@ class SupplierFormBrowserFixture extends SiteProjectSupport {
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action='SUPPLIER_FORM_FIELD_ACCESS_UPDATE'
                 """, Integer.class, f.tenant())).isOne();
+        assertThat(jdbc.queryForObject("""
+                SELECT JSON_UNQUOTE(JSON_EXTRACT(custom_field_values,'$.ext_review_date'))
+                FROM sup_supplier WHERE tenant_id=? AND supplier_code='FORM-BROWSER'
+                """, String.class, f.tenant())).isEqualTo("2026-12-09");
         assertThat(count("sup_supplier", f.tenant())).isEqualTo(2);
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_event

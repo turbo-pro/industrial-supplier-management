@@ -12,6 +12,11 @@ async page => {
   await page.getByRole('textbox', { name: '显示名称 1' }).fill('服务区域');
   await page.getByRole('textbox', { name: '显示分组 1' }).fill('服务信息');
   await page.getByText('必填', { exact: true }).click();
+  await page.getByRole('button', { name: '新增文本字段' }).click();
+  await page.getByRole('textbox', { name: '字段编码 2' }).fill('ext_review_date');
+  await page.getByRole('textbox', { name: '显示名称 2' }).fill('复核日期');
+  await page.getByRole('combobox', { name: '字段类型 2' }).press('ArrowDown');
+  await page.getByRole('option', { name: '日期', exact: true }).click();
   await page.getByRole('button', { name: '保存草稿' }).click();
   await page.getByText('草稿已保存。').waitFor();
   await page.getByRole('button', { name: '预览并发布' }).click();
@@ -28,6 +33,7 @@ async page => {
   await dialog.getByRole('textbox', { name: /供应商名称/ }).fill('浏览器供应商');
   await dialog.getByRole('heading', { name: '服务信息', exact: true }).waitFor();
   await dialog.getByRole('textbox', { name: '服务区域' }).fill('华东');
+  await dialog.getByLabel('复核日期', { exact: true }).fill('2026-12-09');
   await dialog.getByRole('button', { name: /保存|创建/ }).click();
   await dialog.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: /新建供应商/ }).first().click();
@@ -87,6 +93,7 @@ async page => {
   await fields.getByRole('button', { name: '编辑扩展字段' }).click();
   const editedRegion = fields.getByRole('textbox', { name: '服务区域' });
   await editedRegion.fill('华西');
+  await fields.getByLabel('复核日期', { exact: true }).waitFor();
   const [editor] = await Promise.all([
     page.waitForEvent('popup'),
     page.evaluate(() => window.open('/suppliers/master', '_blank')),
@@ -138,7 +145,7 @@ async page => {
     await reader.reload();
     await reader.getByRole('row').filter({ hasText: 'FORM-BROWSER' })
       .getByRole('button', { name: '详情', exact: true }).click();
-    await readOnlyFields.getByText('暂无已发布的扩展字段', { exact: true }).waitFor();
+    await readOnlyFields.getByText('复核日期', { exact: true }).waitFor();
     if (await readOnlyFields.getByText('华北', { exact: true }).count()
         || await readOnlyFields.getByText('服务区域', { exact: true }).count()) {
       throw new Error('Restricted field remained visible to the reader');
