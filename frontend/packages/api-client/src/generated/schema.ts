@@ -4764,6 +4764,8 @@ export interface components {
             code: string;
             label: string;
             required: boolean;
+            /** @description Optional display group for adjacent fields */
+            group?: string;
         };
         SupplierFormPublish: {
             version: number;

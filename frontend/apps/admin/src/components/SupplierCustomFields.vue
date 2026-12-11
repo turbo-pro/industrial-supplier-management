@@ -188,10 +188,13 @@ watch(() => props.version, version => {
       <p v-if="snapshot.revisionId">字段版本：{{ snapshot.revisionId }}</p>
       <p v-if="!snapshot.fields.length">暂无已发布的扩展字段</p>
       <el-form v-else-if="editing" label-position="top" :disabled="busy" @submit.prevent="save">
-        <el-form-item v-for="field in snapshot.fields" :key="field.code" :label="field.label" :required="field.required"
+        <template v-for="(field, index) in snapshot.fields" :key="field.code">
+          <h4 v-if="field.group && field.group !== snapshot.fields[index - 1]?.group">{{ field.group }}</h4>
+          <el-form-item :label="field.label" :required="field.required"
           :error="attempted && field.required && !values[field.code]?.trim() ? '请填写此字段' : undefined">
           <el-input :id="`supplier-edit-${field.code}`" v-model="values[field.code]" :aria-label="field.label" maxlength="500" />
-        </el-form-item>
+          </el-form-item>
+        </template>
         <template v-if="conflict">
           <el-button :loading="busy" @click="reviewLatest">查看最新值</el-button>
           <section v-if="latest" class="field-conflict-review" aria-label="最新字段值">
@@ -224,7 +227,10 @@ watch(() => props.version, version => {
       </el-form>
       <template v-else>
         <dl v-if="snapshot.fields.length">
-          <template v-for="field in snapshot.fields" :key="field.code">
+          <template v-for="(field, index) in snapshot.fields" :key="field.code">
+            <div v-if="field.group && field.group !== snapshot.fields[index - 1]?.group">
+              <dt>分组</dt><dd><strong>{{ field.group }}</strong></dd>
+            </div>
             <dt>{{ field.label }}</dt><dd>{{ snapshot.values[field.code] || '未填写' }}</dd>
           </template>
         </dl>

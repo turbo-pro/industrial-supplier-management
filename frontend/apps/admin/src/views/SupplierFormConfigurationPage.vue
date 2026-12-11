@@ -27,6 +27,9 @@ const previewChanges = computed(() => {
     if (!old) return [`新增：${field.label}（${field.code}）`];
     const changes: string[] = [];
     if (old.field.label !== field.label) changes.push(`名称由「${old.field.label}」改为「${field.label}」`);
+    if ((old.field.group ?? '') !== (field.group ?? '')) {
+      changes.push(`分组由「${old.field.group || '未分组'}」改为「${field.group || '未分组'}」`);
+    }
     if (old.field.required !== field.required) changes.push(field.required ? '改为必填' : '改为选填');
     if (old.index !== index) changes.push(`位置 ${old.index + 1} → ${index + 1}`);
     return changes.length ? [`调整：${field.code} · ${changes.join('、')}`] : [];
@@ -341,6 +344,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
             :error="validationAttempted ? fieldErrors[index * 2 + 1]?.message : undefined">
             <el-input :id="`supplier-field-label-${index}`" v-model="field.label" :aria-label="`显示名称 ${index + 1}`" maxlength="80" />
           </el-form-item>
+          <el-form-item :label="`显示分组 ${index + 1}`">
+            <el-input :model-value="field.group ?? ''" maxlength="80" placeholder="选填"
+              @update:model-value="(value: string) => field.group = value || undefined" />
+          </el-form-item>
           <el-checkbox v-model="field.required">必填</el-checkbox>
           <div class="actions field-actions">
             <el-button :aria-label="`上移字段 ${index + 1}`" :disabled="busy || index === 0"
@@ -409,7 +416,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
         <p v-if="!historical.fields.length">此版本没有扩展字段。</p>
         <ul v-else>
           <li v-for="field in historical.fields" :key="field.code">
-            {{ field.label }}（{{ field.required ? '必填' : '选填' }}）
+            {{ field.group ? field.group + ' / ' : '' }}{{ field.label }}（{{ field.required ? '必填' : '选填' }}）
             <el-button link type="primary" :disabled="busy || dirty || versionConflict"
               :aria-label="`字段授权：${field.label}`" @click="openFieldAccess(field)">字段授权</el-button>
           </li>
@@ -435,7 +442,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
         <p v-if="previewAction === 'restore'">恢复后，新建供应商采用所选版本，已保存档案继续使用各自版本。</p>
         <h3>{{ previewAction === 'restore' ? '恢复后的字段顺序' : '发布后的字段顺序' }}</h3>
         <p v-if="!previewFields.length">此版本没有扩展字段。</p>
-        <ul v-else :aria-label="previewAction === 'restore' ? '恢复字段' : '发布字段'"><li v-for="field in previewFields" :key="field.code">{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
+        <ul v-else :aria-label="previewAction === 'restore' ? '恢复字段' : '发布字段'"><li v-for="field in previewFields" :key="field.code">{{ field.group ? field.group + ' / ' : '' }}{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
         <el-alert v-if="error" :title="error" type="error" :closable="false" />
       </div>
       <template #footer>

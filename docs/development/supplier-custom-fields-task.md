@@ -118,3 +118,5 @@ GAP-03 / CFG-009 冲突后无待保存变更。采用已保存值后，若合并
 GAP-03 / CFG-009 历史字段授权入口。「发布历史」可直接管理历史字段授权，服务端按租户校验该编码是否曾发布。真实 Chrome 验证从历史版本配置授权后只读账号看不到字段。真实 HTTP 和隔离 MySQL 验证草稿及当前发布均移除该字段后，仍能维护历史档案的授权，原值由有权账号读回。证据见 output/playwright/supplier-form-e2e-1796991296188/database-assertions.txt 和 output/supplier-custom-fields/history-access-http.log。可回退入口与历史编码校验，已配置策略继续由服务端执行。
 
 GAP-03 / CFG-009 全字段撤权保护。拥有档案更新权限但没有任何可编辑扩展字段的账号提交空值更新时，接口返回 403。真实 HTTP 与隔离 MySQL 1/1 通过，验证原记录值和版本一致。证据见 output/supplier-custom-fields/no-editable-fields.log。可回退该服务端分支及验收提交。
+
+GAP-03 / CFG-010 发布版字段分组。字段草稿允许选填显示分组，连续同组字段在建档、档案读取和编辑时共享组标题，顺序仍按发布配置。发布和恢复预览展示分组变化。现有版本兼容无分组字段，分组存入原 JSON 版本，无迁移。真实 Chrome 与隔离 MySQL 1/1 验证新建采用当前分组、并发发布后载入新分组、旧档案保留旧分组，管理端构建通过。证据见 output/playwright/supplier-form-e2e-1796992168030/database-assertions.txt。可回退页面和服务；回退期间暂停修改表单配置，以便保留分组元数据。通用布局治理仍待交付。

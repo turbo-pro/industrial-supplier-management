@@ -1,5 +1,6 @@
 package io.github.turbopro.ism.supplier;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,7 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SupplierFormService {
     public record Field(@NotBlank @Pattern(regexp = "ext_[a-z][a-z0-9_]{0,59}") String code,
-                        @NotBlank @Size(max = 80) String label, boolean required) {}
+                        @NotBlank @Size(max = 80) String label, boolean required,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 80) String group) {
+        public Field {
+            group = group == null || group.isBlank() ? null : group.trim();
+        }
+    }
     public record Draft(@Min(0) int version, @NotNull @Size(max = 30) List<@NotNull @Valid Field> fields) {}
     public record Publish(@Min(0) int version) {}
     public record Configuration(int version, List<Field> fields, String publishedRevisionId) {}

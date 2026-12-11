@@ -75,10 +75,13 @@ onMounted(load);
       type="warning" :closable="false" />
     <template v-if="snapshot?.fields.length">
       <h3>扩展字段</h3>
-      <el-form-item v-for="field in snapshot.fields" :key="field.code" :label="field.label" :required="field.required"
+      <template v-for="(field, index) in snapshot.fields" :key="field.code">
+        <h4 v-if="field.group && field.group !== snapshot.fields[index - 1]?.group">{{ field.group }}</h4>
+        <el-form-item :label="field.label" :required="field.required"
         :error="missingField === field.code && !values[field.code]?.trim() ? '请填写此字段' : undefined">
         <el-input :id="`creation-${field.code}`" v-model="values[field.code]" :aria-label="field.label" maxlength="500" />
-      </el-form-item>
+        </el-form-item>
+      </template>
     </template>
   </section>
 </template>
