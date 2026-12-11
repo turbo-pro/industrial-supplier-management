@@ -22,6 +22,22 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SupplierFormService {
+    public record CoreField(String code, String label, String behavior) {}
+
+    private static final List<CoreField> CORE_FIELDS = List.of(
+            new CoreField("code", "供应商编码", "建档必填，保存后不可修改"),
+            new CoreField("name", "供应商名称", "建档及编辑必填"),
+            new CoreField("type", "供应商类型", "必填，采用供应商类型枚举"),
+            new CoreField("organizationId", "归属组织", "必填，受租户和组织权限约束"),
+            new CoreField("unifiedSocialCreditCode", "统一社会信用代码", "选填，填写时校验格式和唯一性"),
+            new CoreField("riskLevel", "风险等级", "必填，采用风险等级枚举"),
+            new CoreField("status", "档案状态", "由业务状态操作维护"),
+            new CoreField("version", "档案版本", "由系统管理，用于并发校验"));
+
+    public List<CoreField> coreFields() {
+        return CORE_FIELDS;
+    }
+
     public enum FieldType { TEXT, DECIMAL, DATE }
 
     public record Field(@NotBlank @Pattern(regexp = "ext_[a-z][a-z0-9_]{0,59}") String code,

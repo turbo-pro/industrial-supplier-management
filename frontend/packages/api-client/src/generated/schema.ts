@@ -3333,6 +3333,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supplier-form-configuration/core-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSupplierCoreFields"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supplier-form-configuration/field-access": {
         parameters: {
             query?: never;
@@ -15334,6 +15350,33 @@ export interface operations {
             };
             403: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
+        };
+    };
+    listSupplierCoreFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Protected supplier core field definitions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            code: string;
+                            label: string;
+                            behavior: string;
+                        }[];
+                    };
+                };
+            };
+            403: components["responses"]["ApiFailure"];
         };
     };
     getSupplierFormFieldAccess: {

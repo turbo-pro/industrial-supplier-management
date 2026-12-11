@@ -3797,6 +3797,30 @@ paths:
               schema: { $ref: '#/components/schemas/SupplierFormConfigurationResponse' }
         '403': { $ref: '#/components/responses/ApiFailure' }
         '409': { $ref: '#/components/responses/ApiFailure' }
+  /supplier-form-configuration/core-fields:
+    get:
+      operationId: listSupplierCoreFields
+      tags: [Supplier]
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Protected supplier core field definitions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, label, behavior]
+                      properties:
+                        code: { type: string }
+                        label: { type: string }
+                        behavior: { type: string }
+        '403': { $ref: '#/components/responses/ApiFailure' }
   /supplier-form-configuration/field-access:
     get:
       operationId: getSupplierFormFieldAccess

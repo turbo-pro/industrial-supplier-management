@@ -7,6 +7,11 @@ async page => {
   await page.getByRole('button', { name: '登录系统', exact: true }).click();
   await page.getByRole('heading', { name: '供应商档案', exact: true }).waitFor();
   await page.goto(base + '/system/supplier-form');
+  await page.getByRole('button', { name: '查看核心字段' }).click();
+  const coreFields = page.getByRole('dialog', { name: '供应商核心字段' });
+  await coreFields.getByRole('row').filter({ hasText: 'organizationId' })
+    .getByText('必填，受租户和组织权限约束', { exact: true }).waitFor();
+  await coreFields.getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByRole('button', { name: '新增文本字段' }).click();
   await page.getByRole('textbox', { name: '字段编码 1' }).fill('ext_region');
   await page.getByRole('textbox', { name: '显示名称 1' }).fill('服务区域');

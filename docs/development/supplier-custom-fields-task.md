@@ -124,3 +124,5 @@ GAP-03 / CFG-010 发布版字段分组。字段草稿允许选填显示分组，
 GAP-03 / CFG-009 扩展字段类型。字段草稿可选择文本、数值或日期，已保存档案沿用其版本的类型。日期以 YYYY-MM-DD 校验和保存，数值保持十进制原始字符串，最多 18 位整数与 6 位小数。无类型的历史定义按文本处理，无迁移。管理端构建通过，真实 Chrome 和隔离 MySQL 1/1 验证日期字段发布、建档、读取和并发编辑后的持久化。证据见 output/playwright/supplier-form-e2e-1796992491979/database-assertions.txt。数值和非法输入专项回归仍待补。回退应用前先暂停修改配置，保留发布版本内的类型定义。
 
 GAP-03 / CFG-009 类型边界补验。真实 HTTP 与隔离 MySQL 1/1 验证拒绝超出小数位数、科学计数法和不存在的日期，失败建档未写入数据。合法负数按原十进制字符串保存和读回，修改普通字段时仍保留受限字段。证据见 output/supplier-custom-fields/typed-fields-http.log。可回退本次测试提交。
+
+GAP-03 / CFG-008 核心字段目录。「字段与表单」增加受租户设置权限保护的核心字段目录，展示供应商编码、名称、类型、归属、信用代码、风险、状态与版本的系统规则。GET /supplier-form-configuration/core-fields 返回目录元数据。真实 Chrome 与隔离 MySQL 1/1 通过，验证页面查看归属字段规则并回归表单配置、建档及授权，管理端构建通过。证据见 output/playwright/supplier-form-e2e-1796993155846/database-assertions.txt。可独立回退目录接口和页面，无迁移。核心字段名称配置仍待交付。

@@ -175,6 +175,28 @@ async function saveFieldAccess() {
   }
 }
 
+const coreOpen = ref(false);
+const coreLoading = ref(false);
+const coreError = ref('');
+const coreFields = ref<{ code: string; label: string; behavior: string }[]>([]);
+
+async function openCoreFields() {
+  if (coreLoading.value) return;
+  coreOpen.value = true;
+  coreLoading.value = true;
+  coreError.value = '';
+  coreFields.value = [];
+  try {
+    const { data, error } = await session.client.GET('/supplier-form-configuration/core-fields');
+    if (error || !data?.data) throw new Error(error?.error.message ?? '读取核心字段失败');
+    coreFields.value = data.data;
+  } catch (e) {
+    coreError.value = e instanceof Error ? e.message : '读取核心字段失败';
+  } finally {
+    coreLoading.value = false;
+  }
+}
+
 function moveField(index: number, direction: -1 | 1) {
   const target = index + direction;
   if (busy.value || target < 0 || target >= fields.value.length) return;
@@ -369,6 +391,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
         </el-card>
       </el-form>
       <div class="actions">
+        <el-button :disabled="busy" @click="openCoreFields">查看核心字段</el-button>
         <el-button :disabled="busy" @click="openHistory()">发布历史</el-button>
         <el-button :disabled="busy || fields.length >= 30" @click="fields.push({ code: '', label: '', required: false })">新增文本字段</el-button>
         <el-button :disabled="busy || versionConflict || !dirty" @click="saveDraft">保存草稿</el-button>
@@ -376,6 +399,19 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
       </div>
       <p v-if="dirty">保存修改后可以预览并发布。</p>
     </template>
+    <el-dialog v-model="coreOpen" append-to-body title="供应商核心字段" width="min(620px, calc(100vw - 32px))">
+      <p v-if="coreLoading" role="status">正在读取核心字段…</p>
+      <template v-else-if="coreError">
+        <el-alert :title="coreError" type="error" :closable="false" />
+        <el-button @click="openCoreFields">重试读取</el-button>
+      </template>
+      <el-table v-else :data="coreFields" row-key="code" max-height="55vh">
+        <el-table-column prop="label" label="名称" min-width="110" />
+        <el-table-column prop="code" label="编码" min-width="120" />
+        <el-table-column prop="behavior" label="系统规则" min-width="180" />
+      </el-table>
+      <template #footer><el-button @click="coreOpen = false">关闭</el-button></template>
+    </el-dialog>
     <el-dialog v-model="accessOpen" append-to-body :title="`字段授权 · ${accessField?.label ?? ''}`"
       width="min(520px, calc(100vw - 32px))" :close-on-click-modal="false"
       :close-on-press-escape="!accessBusy" :show-close="!accessBusy">

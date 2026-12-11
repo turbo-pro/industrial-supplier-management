@@ -34,6 +34,12 @@ public class SupplierFormController {
         return responses.success(service.get());
     }
 
+    @GetMapping("/core-fields")
+    @RequiresPermission("system:setting:manage")
+    ApiResponse<java.util.List<SupplierFormService.CoreField>> coreFields() {
+        return responses.success(service.coreFields());
+    }
+
     @GetMapping("/field-access")
     @RequiresPermission("system:setting:manage")
     ApiResponse<SupplierFormService.FieldAccess> getFieldAccess() {
