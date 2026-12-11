@@ -183,10 +183,19 @@ async page => {
 
   await page.goto(base + '/system/supplier-form');
   await page.getByRole('button', { name: '预览并发布' }).click();
+  await page.getByRole('list', { name: '核心字段名称差异' })
+    .getByText('name · 「系统名称」 → 「合作单位名称」', { exact: true }).waitFor();
   await page.getByRole('button', { name: '确认发布' }).click();
   await page.getByText('字段版本已发布。', { exact: true }).waitFor();
   await page.goto(base + '/suppliers/master');
   await page.getByRole('button', { name: /新建供应商/ }).first().click();
   await dialog.getByRole('textbox', { name: /合作单位名称/ }).waitFor();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await page.goto(base + '/system/supplier-form');
+  await page.getByRole('button', { name: '发布历史' }).click();
+  await page.getByRole('button', { name: `查看版本 ${firstRevision}`, exact: true }).click();
+  await page.getByRole('button', { name: '预览恢复影响' }).click();
+  await restore.getByRole('list', { name: '核心字段名称差异' })
+    .getByText('name · 「合作单位名称」 → 「系统名称」', { exact: true }).waitFor();
+  await restore.getByRole('button', { name: '取消', exact: true }).click();
 }

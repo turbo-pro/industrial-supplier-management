@@ -4876,6 +4876,7 @@ components:
               properties:
                 id: { type: string }
                 fields: { type: array, items: { $ref: '#/components/schemas/SupplierFormField' } }
+                coreLabels: { type: object, additionalProperties: { type: string } }
     PublishedSupplierCoreLabelsResponse:
       type: object
       required: [data]
@@ -4968,6 +4969,7 @@ components:
                   required: [publishedRevisionId]
                   properties:
                     publishedRevisionId: { type: string, nullable: true }
+                    coreLabels: { type: object, additionalProperties: { type: string } }
     TenantSupportRole:
       type: object
       required:

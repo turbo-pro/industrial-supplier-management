@@ -92,7 +92,7 @@ public class SupplierFormService {
     }
     public record Draft(@Min(0) int version, @NotNull @Size(max = 30) List<@NotNull @Valid Field> fields) {}
     public record Publish(@Min(0) int version) {}
-    public record Configuration(int version, List<Field> fields, String publishedRevisionId) {}
+    public record Configuration(int version, List<Field> fields, String publishedRevisionId, Map<String, String> coreLabels) {}
 
     public record RecordFields(String revisionId, int version, List<Field> fields, Map<String, String> values, boolean canEdit) {}
     public record SaveValues(@NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}") String revisionId,
@@ -225,7 +225,7 @@ public class SupplierFormService {
         return get();
     }
 
-    public record Revision(String id, List<Field> fields) {}
+    public record Revision(String id, List<Field> fields, Map<String, String> coreLabels) {}
     public record History(List<String> revisionIds, boolean hasNext) {}
     public record Restore(@Min(0) int version,
                           @NotBlank @Pattern(regexp = "[1-9][0-9]{0,18}") String revisionId) {}
@@ -236,7 +236,8 @@ public class SupplierFormService {
     }
 
     public Revision revision(String id) {
-        return new Revision(id, definition(TenantContext.require().tenantId(), id));
+        long tenantId = TenantContext.require().tenantId();
+        return new Revision(id, definition(tenantId, id), decodeLabels(mapper.revisionCoreLabels(tenantId, id)));
     }
 
     @Transactional
@@ -396,10 +397,10 @@ public class SupplierFormService {
     }
 
     private Configuration view(SupplierFormMapper.Config config) {
-        if (config == null) return new Configuration(0, List.of(), null);
+        if (config == null) return new Configuration(0, List.of(), null, Map.of());
         try {
             return new Configuration(config.version(), json.readValue(config.draftDefinition(), new TypeReference<List<Field>>() {}),
-                    config.publishedRevisionId());
+                    config.publishedRevisionId(), decodeLabels(config.draftCoreLabels()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Invalid supplier form definition", e);
         }

@@ -19,6 +19,15 @@ const publishedFields = ref<Field[]>();
 const previewLoading = ref(false);
 const previewError = ref('');
 const previewFields = computed(() => previewAction.value === 'restore' ? historical.value?.fields ?? [] : saved.value);
+const draftCoreLabels = ref<Record<string, string>>({});
+const publishedCoreLabels = ref<Record<string, string>>({});
+const coreLabelChanges = computed(() => {
+  const before = publishedCoreLabels.value;
+  const after = previewAction.value === 'restore' ? historical.value?.coreLabels ?? {} : draftCoreLabels.value;
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()
+    .filter(code => before[code] !== after[code])
+    .map(code => `${code} · 「${before[code] ?? '系统名称'}」 → 「${after[code] ?? '系统名称'}」`);
+});
 const previewChanges = computed(() => {
   const previous = publishedFields.value ?? [];
   const oldByCode = new Map(previous.map((field, index) => [field.code, { field, index }]));
@@ -50,6 +59,7 @@ async function openPreview(action: 'publish' | 'restore') {
   previewError.value = '';
   error.value = '';
   publishedFields.value = undefined;
+  publishedCoreLabels.value = {};
   const id = revision.value;
   if (!id) {
     publishedFields.value = [];
@@ -62,6 +72,7 @@ async function openPreview(action: 'publish' | 'restore') {
     });
     if (error || !data?.data) throw new Error(error?.error.message ?? '读取当前发布版本失败');
     publishedFields.value = data.data.fields;
+    publishedCoreLabels.value = data.data.coreLabels ?? {};
   } catch (e) {
     previewError.value = e instanceof Error ? e.message : '读取当前发布版本失败';
   } finally {
@@ -108,7 +119,7 @@ const historyOpen = ref(false);
 const historyIds = ref<string[]>([]);
 const historyPage = ref(0);
 const hasNext = ref(false);
-const historical = ref<{ id: string; fields: Field[] }>();
+const historical = ref<{ id: string; fields: Field[]; coreLabels?: Record<string, string> }>();
 const historyBusy = ref(false);
 const historyError = ref('');
 const retryHistory = ref<() => Promise<void>>();
@@ -334,6 +345,7 @@ async function run(action: 'load' | 'save' | 'publish' | 'restore') {
     revision.value = configuration.publishedRevisionId;
     fields.value = copy(configuration.fields);
     saved.value = copy(configuration.fields);
+    draftCoreLabels.value = configuration.coreLabels ?? {};
     validationAttempted.value = false;
     versionConflict.value = false;
     preview.value = false;
@@ -536,8 +548,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
           <el-button @click="openPreview(previewAction)">重试读取发布版本</el-button>
         </div>
         <template v-else>
-          <p v-if="!previewChanges.length">字段配置与当前发布版本一致。</p>
-          <ul v-else :aria-label="previewAction === 'restore' ? '恢复差异' : '发布差异'"><li v-for="change in previewChanges" :key="change">{{ change }}</li></ul>
+          <p v-if="!previewChanges.length && !coreLabelChanges.length">字段配置与当前发布版本一致。</p>
+          <ul v-if="previewChanges.length" :aria-label="previewAction === 'restore' ? '恢复差异' : '发布差异'"><li v-for="change in previewChanges" :key="change">{{ change }}</li></ul>
+          <template v-if="coreLabelChanges.length">
+            <h3>核心字段显示名称变更</h3>
+            <ul aria-label="核心字段名称差异">
+              <li v-for="change in coreLabelChanges" :key="change">{{ change }}</li>
+            </ul>
+          </template>
         </template>
         <p v-if="previewAction === 'restore'">恢复后，新建供应商采用所选版本，已保存档案继续使用各自版本。</p>
         <h3>{{ previewAction === 'restore' ? '恢复后的字段顺序' : '发布后的字段顺序' }}</h3>

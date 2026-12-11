@@ -4806,6 +4806,9 @@ export interface components {
             data: {
                 id: string;
                 fields: components["schemas"]["SupplierFormField"][];
+                coreLabels?: {
+                    [key: string]: string;
+                };
             };
         };
         PublishedSupplierCoreLabelsResponse: {
@@ -4861,6 +4864,9 @@ export interface components {
         SupplierFormConfigurationResponse: components["schemas"]["SuccessEnvelope"] & {
             data: components["schemas"]["SupplierFormDraft"] & {
                 publishedRevisionId: string | null;
+                coreLabels?: {
+                    [key: string]: string;
+                };
             };
         };
         TenantSupportRole: {
