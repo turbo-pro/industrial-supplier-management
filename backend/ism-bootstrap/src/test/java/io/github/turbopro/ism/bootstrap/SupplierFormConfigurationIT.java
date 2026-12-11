@@ -18,7 +18,8 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         assertThat(request("GET", route, reader, null, null).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(ok(request("GET", route, admin, null, null)).path("version").asInt()).isZero();
         var fields = List.of(Map.of("code", "ext_region", "label", "服务区域", "required", true),
-                Map.of("code", "ext_note", "label", "备注", "required", false));
+                Map.of("code", "ext_note", "label", "测量值", "required", false, "type", "DECIMAL"),
+                Map.of("code", "ext_date", "label", "复核日期", "required", false, "type", "DATE"));
         var draft = Map.of("version", 0, "fields", fields);
         assertThat(ok(request("PUT", route + "/draft", admin, "draft", draft)).path("version").asInt()).isOne();
         var duplicate = Map.of("version", 1, "fields", List.of(fields.get(0), fields.get(0)));
@@ -26,7 +27,7 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
                 .isEqualTo(HttpStatus.BAD_REQUEST);
         var intactDraft = ok(request("GET", route, admin, null, null));
         assertThat(intactDraft.path("version").asInt()).isOne();
-        assertThat(intactDraft.path("fields").size()).isEqualTo(2);
+        assertThat(intactDraft.path("fields").size()).isEqualTo(3);
         var beforePublish = ok(request("GET", "/api/suppliers/creation-fields", admin, null, null));
         assertThat(beforePublish.path("revisionId").isNull()).isTrue();
         assertThat(beforePublish.path("fields").isEmpty()).isTrue();
@@ -51,6 +52,16 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         var missing = request("POST", createRoute, admin, null, Map.of("supplier", supplierBody,
                 "customFields", Map.of("version", 0, "revisionId", revision, "values", Map.of())));
         assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sup_supplier WHERE tenant_id=? AND supplier_code='EXT-CREATE'",
+                Integer.class, tenant.tenant())).isZero();
+        for (var invalid : List.of(Map.of("ext_note", "1.1234567"), Map.of("ext_note", "1e6"),
+                Map.of("ext_date", "2026-02-29"))) {
+            var typedValues = new java.util.HashMap<>(invalid);
+            typedValues.put("ext_region", "华南");
+            assertThat(request("POST", createRoute, admin, null, Map.of("supplier", supplierBody,
+                    "customFields", Map.of("version", 0, "revisionId", revision, "values", typedValues)))
+                    .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sup_supplier WHERE tenant_id=? AND supplier_code='EXT-CREATE'",
                 Integer.class, tenant.tenant())).isZero();
         var created = ok(request("POST", createRoute, admin, null, Map.of("supplier", supplierBody,
@@ -138,7 +149,7 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         assertThat(ok(request("GET", accessRoute, admin, null, null)).path("restrictions")
                 .path("ext_region").get(0).asText()).isEqualTo(adminRole);
         var hidden = ok(request("GET", recordRoute, reader, null, null));
-        assertThat(hidden.path("fields").findValuesAsText("code")).containsExactly("ext_note");
+        assertThat(hidden.path("fields").findValuesAsText("code")).containsExactly("ext_note", "ext_date");
         assertThat(hidden.path("values").isEmpty()).isTrue();
         assertThat(hidden.path("canEdit").asBoolean()).isFalse();
         assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(saved);
@@ -150,11 +161,11 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         assertThat(request("PUT", recordRoute, reader, null, Map.of("version", 1, "revisionId", revision,
                 "values", Map.of("ext_region", "无权修改"))).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         var limitedSave = ok(request("PUT", recordRoute, reader, null, Map.of("version", 1, "revisionId", revision,
-                "values", Map.of("ext_note", "保留备注"))));
+                "values", Map.of("ext_note", "-999999999999999999.123456"))));
         assertThat(limitedSave.path("values").has("ext_region")).isFalse();
         var preserved = ok(request("GET", recordRoute, admin, null, null));
         assertThat(preserved.path("values").path("ext_region").asText()).isEqualTo("华东");
-        assertThat(preserved.path("values").path("ext_note").asText()).isEqualTo("保留备注");
+        assertThat(preserved.path("values").path("ext_note").asText()).isEqualTo("-999999999999999999.123456");
         assertThat(request("PUT", accessRoute, admin, "stale-policy", limited).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
         var unrestricted = Map.of("version", 6, "code", "ext_region", "restricted", false, "roleIds", List.of());
@@ -175,12 +186,14 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
                 "roleIds", List.of(adminRole));
         ok(request("PUT", accessRoute, admin, "restrict-historical-region", historicalPolicy));
         var historicalRecord = ok(request("GET", recordRoute, reader, null, null));
-        assertThat(historicalRecord.path("fields").findValuesAsText("code")).containsExactly("ext_note");
+        assertThat(historicalRecord.path("fields").findValuesAsText("code")).containsExactly("ext_note", "ext_date");
         assertThat(historicalRecord.path("values").has("ext_region")).isFalse();
         assertThat(ok(request("GET", recordRoute, admin, null, null)).path("values")
                 .path("ext_region").asText()).isEqualTo("华东");
         ok(request("PUT", accessRoute, admin, "restrict-note", Map.of("version", 9,
                 "code", "ext_note", "restricted", true, "roleIds", List.of(adminRole))));
+        ok(request("PUT", accessRoute, admin, "restrict-date", Map.of("version", 10,
+                "code", "ext_date", "restricted", true, "roleIds", List.of(adminRole))));
         var noEditableFields = ok(request("GET", recordRoute, reader, null, null));
         assertThat(noEditableFields.path("canEdit").asBoolean()).isFalse();
         assertThat(request("PUT", recordRoute, reader, null, Map.of(
