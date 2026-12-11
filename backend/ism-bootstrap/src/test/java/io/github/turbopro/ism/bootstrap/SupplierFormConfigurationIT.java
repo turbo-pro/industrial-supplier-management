@@ -179,5 +179,13 @@ class SupplierFormConfigurationIT extends SiteProjectIT {
         assertThat(historicalRecord.path("values").has("ext_region")).isFalse();
         assertThat(ok(request("GET", recordRoute, admin, null, null)).path("values")
                 .path("ext_region").asText()).isEqualTo("华东");
+        ok(request("PUT", accessRoute, admin, "restrict-note", Map.of("version", 9,
+                "code", "ext_note", "restricted", true, "roleIds", List.of(adminRole))));
+        var noEditableFields = ok(request("GET", recordRoute, reader, null, null));
+        assertThat(noEditableFields.path("canEdit").asBoolean()).isFalse();
+        assertThat(request("PUT", recordRoute, reader, null, Map.of(
+                "version", noEditableFields.path("version").asInt(), "revisionId", revision,
+                "values", Map.of())).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(ok(request("GET", recordRoute, admin, null, null))).isEqualTo(preserved);
     }
 }

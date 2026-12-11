@@ -206,6 +206,9 @@ public class SupplierFormService {
         }
         var access = decodeFieldAccess(mapper.lockFieldAccess(actor.tenantId()));
         var visible = visibleFields(current, access);
+        if (!visible.canEdit() && !current.fields().isEmpty()) {
+            throw new ApiException(CommonErrorCode.FORBIDDEN, "没有可编辑的供应商扩展字段");
+        }
         requireWritableFields(visible, command.values());
         var merged = new HashMap<>(current.values());
         visible.fields().forEach(field -> merged.remove(field.code()));
