@@ -23,6 +23,17 @@ async page => {
  await management.goto(base+'/system/sites');
  await management.evaluate(values=>{for(const [key,value] of Object.entries(values))sessionStorage.setItem(key,value);},await page.evaluate(()=>Object.fromEntries(Object.entries(sessionStorage).filter(([key])=>key.startsWith('ism.admin.')))));
  await management.reload();
+ await management.goto(base+'/system/site-preference');
+ await management.waitForFunction(() => !document.querySelector('.choice-form input[role=combobox]')?.disabled && !!document.querySelector('.choice-form input[role=combobox]'));
+ await management.locator('.choice-form .el-select__wrapper').click();
+ await management.getByRole('option', { name: '第一工厂（MAIN_SITE）', exact: true }).click();
+ await management.getByRole('button', { name: '保存首选场站', exact: true }).click();
+ await management.getByText('个人首选场站已保存', { exact: true }).waitFor();
+ await management.getByRole('link', { name: '进入场站项目工作区', exact: true }).click();
+ await management.getByText('当前场站：第一工厂（MAIN_SITE） · 个人首选', { exact: true }).waitFor();
+ await management.getByText('BROWSER-SITE', { exact: true }).waitFor();
+ await management.getByRole('button', { name: '进入场站', exact: true }).waitFor();
+ await management.goto(base+'/system/sites');
  await management.getByRole('button',{name:'停用场站 第二工厂',exact:true}).click();
  await management.getByRole('button',{name:'确认停用',exact:true}).click();
  await management.getByRole('row').filter({hasText:'第二工厂'}).getByText('已停用',{exact:true}).waitFor();

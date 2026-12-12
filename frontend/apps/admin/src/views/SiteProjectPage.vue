@@ -55,10 +55,20 @@ async function sites(page = 0, initial = false) {
       if (singleSite.value) {
         selected.value = items[0]?.id;
         void enter();
+      } else if (total > 1) {
+        const preference = await session.client.GET('/site-preferences');
+        if (!mounted || generation !== siteSearch || selected.value || context.value || busy.value) return;
+        if (preference.error) {
+          optionError.value = '首选场站读取失败，请手动选择场站';
+        } else if (preference.data?.data.unavailable) {
+          optionError.value = '原首选场站已不可用，请手动选择场站';
+        } else if (preference.data?.data.preferredSite) {
+          void enter();
+        }
       }
     }
   } catch {
-    if (mounted && generation === siteSearch) optionError.value = '候选场站读取失败，请重新查询';
+    if (mounted && generation === siteSearch) optionError.value = '场站信息读取失败，请重新查询';
   } finally {
     if (mounted && generation === siteSearch) loadingSites.value = false;
   }
@@ -104,7 +114,7 @@ onMounted(()=>{void sites(0,true);});onBeforeUnmount(()=>{mounted=false;clear();
  <p v-if="!options.length&&!optionError&&!loadingSites">没有可选场站时，请联系管理员核对组织归属和场站权限。</p>
  <el-pagination v-if="siteTotal>20" :current-page="sitePage+1" :total="siteTotal" :page-size="20" layout="prev, next" :disabled="busy||saving" @current-change="sites($event-1)"/>
  </template>
- <p v-if="context" role="status">当前场站：{{context.site.name}}（{{context.site.code}}）</p></el-card>
+ <p v-if="context" role="status">当前场站：{{context.site.name}}（{{context.site.code}}）<span v-if="context.selectionReason === 'PREFERRED'"> · 个人首选</span></p></el-card>
  <template v-if="context">
  <el-form label-position="top" class="filters" @submit.prevent="query.page=0;load()"><el-form-item label="项目关键词"><el-input v-model="query.keyword" aria-label="项目关键词" maxlength="100" :disabled="loading||saving"/></el-form-item><el-form-item label="项目状态"><el-select v-model="query.status" clearable aria-label="项目状态" :disabled="loading||saving"><el-option v-for="(name,key) in states" :key="key" :value="key" :label="name"/></el-select></el-form-item><div class="actions"><el-button native-type="submit" :loading="loading" :disabled="saving">查询项目</el-button><el-button :disabled="loading||saving" @click="query.keyword='';query.status=undefined;query.page=0;load()">重置查询</el-button><el-button type="primary" :disabled="loading||saving||unknown||!access.canManage" @click="create">新建场站项目</el-button></div></el-form>
  <p v-if="!access.canManage&&!loading">当前仅可查看项目，管理操作需额外授权。</p>
