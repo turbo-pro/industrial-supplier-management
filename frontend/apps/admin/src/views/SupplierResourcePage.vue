@@ -33,7 +33,7 @@ async function searchAssetProjects(keyword = '') {
       params: { query: { keyword: keyword.trim().slice(0, 100), page: 0, size: 100 } },
     });
     if (request !== assetProjectRequest || assetEditing.value !== asset) return;
-    assetProjects.value = data?.data.items.filter(project => project.supplierId === asset.supplierId
+    assetProjects.value = data?.data?.items.filter(project => project.supplierId === asset.supplierId
       && ['PLANNED', 'ACTIVE', 'SUSPENDED'].includes(project.status)) ?? [];
     if (error) assetProjectError.value = '项目候选读取失败，可重新搜索或保留当前项目';
   } catch {
