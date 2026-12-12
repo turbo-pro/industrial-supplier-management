@@ -42,7 +42,13 @@ async function loadResponsibleUsers() {
 
 const createDialog = ref(false);
 const actionDialog = ref(false);
-const eventsDialog = ref(false);
+const historyTarget = ref<Pick<Ncr, 'id' | 'ncrNo'>>();
+const historyLoading = ref(false);
+const historyError = ref('');
+let historyRequest = 0;
+const historyActions: Record<string, string> = {
+  CREATE: '登记不符合项', RECTIFY: '提交纠正预防措施', VERIFY_PASS: '复验通过', VERIFY_REJECT: '复验驳回',
+};
 const selected = ref<Ncr | null>(null);
 const reviewDetailId = ref<string>();
 const reviewDetail = ref<Ncr>();
@@ -83,7 +89,7 @@ const form = reactive({ ncrNo: '', projectId: '', title: '', category: 'MATERIAL
   severity: 'MEDIUM' as components['schemas']['QualityNcrSeverity'], description: '', inspectionDate: '',
   inspectedQuantity: 1, defectiveQuantity: 1, unit: '件', evidenceFileId: '', deadline: '', responsibleUserId: '' });
 const action = reactive({ rootCause: '', correction: '', preventiveAction: '', fileId: '' });
-const states = { OPEN: '待整改', PENDING_REVIEW: '待复验', CLOSED: '已关闭' };
+const states: Record<string, string> = { OPEN: '待整改', PENDING_REVIEW: '待复验', CLOSED: '已关闭' };
 const severities = { LOW: '低', MEDIUM: '中', HIGH: '高', CRITICAL: '重大' };
 const categories = { MATERIAL: '来料', PROCESS: '过程', DELIVERY: '交付', DOCUMENT: '文件', OTHER: '其他' };
 const columnDefinitions = [{ key: 'ncrNo', label: '编号', required: true, width: 150 }, { key: 'title', label: '不符合项/项目/供应商', required: true, width: 230 },
@@ -229,14 +235,34 @@ async function verify(row: Ncr, decision: 'PASS' | 'REJECT') {
   }
 }
 
-async function showEvents(row: Ncr) {
-  selected.value = row;
-  const { data, error } = await session.client.GET('/quality/nonconformances/{id}/events', {
-    params: { path: { id: row.id } }
-  });
-  if (error) { ElMessage.error(error.error.message); return; }
-  events.value = data?.data ?? [];
-  eventsDialog.value = true;
+function closeHistory() {
+  historyRequest++;
+  historyTarget.value = undefined;
+  events.value = [];
+  historyLoading.value = false;
+  historyError.value = '';
+}
+
+async function showEvents(row: Pick<Ncr, 'id' | 'ncrNo'>) {
+  const request = ++historyRequest;
+  const token = session.accessToken;
+  const isCurrent = () => request === historyRequest && token === session.accessToken;
+  historyTarget.value = row;
+  events.value = [];
+  historyLoading.value = true;
+  historyError.value = '';
+  try {
+    const { data, error } = await session.client.GET('/quality/nonconformances/{id}/events', {
+      params: { path: { id: row.id } },
+    });
+    if (!isCurrent()) return;
+    if (data?.data) events.value = data.data;
+    else historyError.value = error?.error.message ?? '处理历程读取失败';
+  } catch {
+    if (isCurrent()) historyError.value = '处理历程读取失败';
+  } finally {
+    if (isCurrent()) historyLoading.value = false;
+  }
 }
 
 watch(() => session.accessToken, () => {
@@ -250,7 +276,7 @@ watch(() => session.accessToken, () => {
   responsibleLoading.value = false;
   responsibleNotice.value = '';
   actionDialog.value = false;
-  eventsDialog.value = false;
+  closeHistory();
   selected.value = null;
 });
 onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.query.keyword; void load(); });
@@ -329,6 +355,7 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
         <el-descriptions-item label="纠正措施">{{ reviewDetail.correction || '—' }}</el-descriptions-item>
         <el-descriptions-item label="预防措施">{{ reviewDetail.preventiveAction || '—' }}</el-descriptions-item>
         <el-descriptions-item label="措施证据"><FileEvidenceActions :file-id="reviewDetail.actionFileId" /></el-descriptions-item>
+        <el-descriptions-item label="历史记录"><el-button link type="primary" @click="showEvents(reviewDetail)">查看处理历程</el-button></el-descriptions-item>
         <el-descriptions-item label="复验结论">{{ reviewDetail.verificationComment || '—' }}</el-descriptions-item>
       </el-descriptions>
       <template v-if="reviewDetail && reviewDetail.status !== 'CLOSED'" #footer>
@@ -339,6 +366,23 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
         <el-button v-else type="primary" @click="openAction(reviewDetail)">提交措施</el-button>
       </template>
     </el-drawer>
-    <el-dialog v-model="eventsDialog" :title="`${selected?.ncrNo ?? ''} · 处理历程`" width="700px"><el-timeline><el-timeline-item v-for="event in events" :key="event.id" :timestamp="event.createdAt"><strong>{{event.action}}</strong> · {{event.fromStatus || '新建'}} → {{event.toStatus}}<p style="white-space:pre-wrap">{{event.note}}</p><small>操作人 {{event.actorId}}</small><div v-if="event.fileId"><FileEvidenceActions :file-id="event.fileId" /></div></el-timeline-item></el-timeline></el-dialog>
+    <el-dialog :model-value="!!historyTarget" :title="`${historyTarget?.ncrNo ?? ''} · 处理历程`"
+      width="min(700px, calc(100vw - 32px))" @update:model-value="closeHistory">
+      <p v-if="historyLoading" role="status">正在读取处理历程…</p>
+      <template v-else-if="historyError">
+        <p role="alert">{{ historyError }}</p>
+        <el-button v-if="historyTarget" @click="showEvents(historyTarget)">重试读取历程</el-button>
+      </template>
+      <el-empty v-else-if="!events.length" description="暂无处理记录" />
+      <el-timeline v-else>
+        <el-timeline-item v-for="event in events" :key="event.id" :timestamp="event.createdAt">
+          <strong>{{ historyActions[event.action] ?? event.action }}</strong>
+          · {{ event.fromStatus ? states[event.fromStatus] ?? event.fromStatus : '新建' }} → {{ states[event.toStatus] ?? event.toStatus }}
+          <p style="white-space:pre-wrap">{{ event.note }}</p>
+          <small>操作人 {{ event.actorId }}</small>
+          <div v-if="event.fileId"><FileEvidenceActions :file-id="event.fileId" /></div>
+        </el-timeline-item>
+      </el-timeline>
+    </el-dialog>
   </div>
 </template>

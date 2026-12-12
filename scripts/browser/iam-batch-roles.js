@@ -452,8 +452,12 @@ async page => {
   await measures.getByRole('button', { name: '提交复验', exact: true }).click();
   await measures.waitFor({ state: 'hidden' });
   await ncr.getByText('待复验 · 已逾期', { exact: true }).waitFor();
+  await page.route('**/api/quality/nonconformances/*/events', route => route.abort('failed'), { times: 1 });
   await ncr.getByRole('button', { name: '历程', exact: true }).click();
   const events = page.getByRole('dialog', { name: /NCR-UPLOAD.*处理历程/ });
+  await events.getByRole('alert').filter({ hasText: '处理历程读取失败' }).waitFor();
+  await events.getByRole('button', { name: '重试读取历程', exact: true }).click();
+  await events.getByText('提交纠正预防措施', { exact: true }).waitFor();
   await events.getByText(/重新校正工装/).waitFor();
   const actionDownload = page.waitForEvent('download');
   await events.locator('.el-timeline-item').filter({ hasText: '重新校正工装' }).getByRole('button', { name: '下载', exact: true }).click();
@@ -485,6 +489,11 @@ async page => {
   await reinspection.getByRole('button', { name: '确定', exact: true }).click();
   await ncr.getByText('已关闭', { exact: true }).waitFor();
   await qualityDetail.getByText('复测数据合格', { exact: true }).waitFor();
+  await qualityDetail.getByRole('button', { name: '查看处理历程', exact: true }).click();
+  await events.getByText('请补充工装复测记录', { exact: true }).waitFor();
+  await events.getByText('复测数据合格', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await events.waitFor({ state: 'hidden' });
   await page.keyboard.press('Escape');
   await qualityDetail.waitFor({ state: 'hidden' });
   await overdueOnly.click();
