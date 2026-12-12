@@ -363,4 +363,20 @@ async page => {
   });
   check(invalidAssignee.status() === 400, 'Invalid assignee must be rejected');
 
+  await page.keyboard.press('Escape');
+  await issueDetail.waitFor({ state: 'hidden' });
+  await page.getByRole('textbox', { name: '关键词', exact: true }).fill('ISSUE-NEW-LOCATION');
+  await page.getByText('我负责的隐患', { exact: true }).click();
+  const mineQuery = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return url.pathname === '/api/safety/issues' && url.searchParams.get('mineOnly') === 'true' && r.ok();
+  });
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  const mine = (await (await mineQuery).json()).data;
+  check(mine.total === 0 && mine.items.length === 0, 'Own issues must exclude another responsible user');
+  await page.getByText('没有符合条件的隐患', { exact: true }).waitFor();
+  await page.getByRole('textbox', { name: '关键词', exact: true }).fill('ISSUE-PROOF');
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await issue.getByText('已关闭', { exact: true }).waitFor();
+
 }

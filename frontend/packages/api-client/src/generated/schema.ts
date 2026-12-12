@@ -17186,6 +17186,7 @@ export interface operations {
     listSafetyIssues: {
         parameters: {
             query?: {
+                mineOnly?: boolean;
                 keyword?: string;
                 status?: components["schemas"]["SafetyIssueStatus"];
                 page?: number;
