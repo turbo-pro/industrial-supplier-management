@@ -121,7 +121,7 @@ public class QualityNcrService {
         return view(mapper.get(identity.tenantId(), ncrId));
     }
 
-    private QualityNcrModels.Row require(long ncrId) {
+    QualityNcrModels.Row require(long ncrId) {
         var identity = TenantContext.require();
         var row = mapper.get(identity.tenantId(), ncrId);
         if (row == null || !scope().allows(new DataTarget(row.organizationId(), row.projectId(),

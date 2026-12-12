@@ -8,6 +8,7 @@ import PersonalTableViews from '../components/PersonalTableViews.vue';
 
 import FileUploadField from '../components/FileUploadField.vue';
 import FileEvidenceActions from '../components/FileEvidenceActions.vue';
+import QualityDispositionPanel from '../components/QualityDispositionPanel.vue';
 
 type Ncr = components['schemas']['QualityNcr'];
 type Project = components['schemas']['ProjectSummary'];
@@ -17,6 +18,7 @@ const route = useRoute();
 const rows = ref<Ncr[]>([]);
 const projects = ref<Project[]>([]);
 const events = ref<Event[]>([]);
+const dispositionTarget = ref<Ncr>();
 const loading = ref(false);
 const saving = ref(false);
 const createError = ref('');
@@ -282,6 +284,7 @@ watch(() => session.accessToken, () => {
   responsibleNotice.value = '';
   actionDialog.value = false;
   closeHistory();
+  dispositionTarget.value = undefined;
   selected.value = null;
 });
 onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.query.keyword; void load(); });
@@ -361,6 +364,7 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
         <el-descriptions-item label="预防措施">{{ reviewDetail.preventiveAction || '—' }}</el-descriptions-item>
         <el-descriptions-item label="措施证据"><FileEvidenceActions :file-id="reviewDetail.actionFileId" /></el-descriptions-item>
         <el-descriptions-item label="历史记录"><el-button link type="primary" @click="showEvents(reviewDetail)">查看处理历程</el-button></el-descriptions-item>
+        <el-descriptions-item label="处置"><el-button link type="primary" @click="dispositionTarget = reviewDetail">处置评审</el-button></el-descriptions-item>
         <el-descriptions-item label="复验结论">{{ reviewDetail.verificationComment || '—' }}</el-descriptions-item>
       </el-descriptions>
       <template v-if="reviewDetail && reviewDetail.status !== 'CLOSED'" #footer>
@@ -371,6 +375,7 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
         <el-button v-else type="primary" @click="openAction(reviewDetail)">提交措施</el-button>
       </template>
     </el-drawer>
+    <QualityDispositionPanel v-if="dispositionTarget" :key="dispositionTarget.id" :ncr="dispositionTarget" @close="dispositionTarget = undefined" />
     <el-dialog :model-value="!!historyTarget" :title="`${historyTarget?.ncrNo ?? ''} · 处理历程`"
       width="min(700px, calc(100vw - 32px))" @update:model-value="closeHistory">
       <p v-if="historyLoading" role="status">正在读取处理历程…</p>

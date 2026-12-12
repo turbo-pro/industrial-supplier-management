@@ -39,8 +39,10 @@ class IamBatchRolesBrowserFixture {
             var role = access.createRole(new AccessModels.CreateRole("QUALITY_APPROVER", "质量批准角色"));
             access.grantRole(Long.parseLong(role.id()), new AccessModels.GrantRole(role.version(),
                     Set.of("iam:menu:view", "iam:organization:view", "quality:acceptance:view",
-                            "quality:acceptance:approve-conditional"),
-                    Set.of("QUALITY_ACCEPTANCE"), List.of(new AccessModels.DataScopeGrant("project", "TENANT_ALL", Set.of()))));
+                            "quality:acceptance:approve-conditional", "quality:ncr:view", "quality:disposition:review"),
+                    Set.of("QUALITY_ACCEPTANCE", "QUALITY_NCR"),
+                    List.of(new AccessModels.DataScopeGrant("project", "TENANT_ALL", Set.of()),
+                            new AccessModels.DataScopeGrant("quality:ncr", "TENANT_ALL", Set.of()))));
             approverId = access.createUser(new AccessModels.CreateUser("quality-approver", "质量批准员",
                     IamBatchRoleData.PASSWORD, Long.toString(organization), Set.of(role.id()))).id();
         }
@@ -85,6 +87,14 @@ class IamBatchRolesBrowserFixture {
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForList("""
+                SELECT d.status FROM qua_disposition d JOIN qua_acceptance a
+                  ON a.tenant_id=d.tenant_id AND a.ncr_id=d.ncr_id
+                WHERE d.tenant_id=? AND a.acceptance_no='QA-FAIL'
+                  AND d.disposition_type='CONCESSION' AND d.quantity=0.4 AND d.reviewed_by=?
+                ORDER BY d.id
+                """, String.class, f.tenant(), Long.parseLong(approverId))).containsExactly("APPROVED", "REJECTED");
+
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM qua_acceptance a
                 JOIN qua_nonconformance n ON n.tenant_id=a.tenant_id AND n.id=a.ncr_id

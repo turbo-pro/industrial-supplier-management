@@ -4424,6 +4424,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/nonconformances/{ncrId}/dispositions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listQualityDispositions"];
+        put?: never;
+        post: operations["proposeQualityDisposition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/nonconformances/{ncrId}/dispositions/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewQualityDisposition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/rule": {
         parameters: {
             query?: never;
@@ -7120,6 +7152,48 @@ export interface components {
             data: {
                 items: components["schemas"]["QualityAcceptance"][];
                 hasNext: boolean;
+            };
+        };
+        /** @enum {string} */
+        QualityDispositionType: "RETURN" | "REPLACE" | "REWORK" | "REPAIR" | "DOWNGRADE" | "CONCESSION" | "SCRAP" | "SERVICE" | "CLAIM" | "RECORD";
+        ProposeQualityDisposition: {
+            type: components["schemas"]["QualityDispositionType"];
+            quantity: number;
+            reason: string;
+            evidenceFileId?: string | null;
+            /** Format: date */
+            validUntil?: string | null;
+        };
+        ReviewQualityDisposition: {
+            /** @enum {string} */
+            decision: "APPROVED" | "REJECTED";
+            note: string;
+        };
+        QualityDisposition: components["schemas"]["ProposeQualityDisposition"] & {
+            id: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            proposedBy: string;
+            proposerName?: string | null;
+            /** Format: date-time */
+            proposedAt: string;
+            reviewedBy?: string | null;
+            reviewerName?: string | null;
+            /** Format: date-time */
+            reviewedAt?: string | null;
+            reviewNote?: string | null;
+            canReview: boolean;
+        };
+        QualityDispositionResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: components["schemas"]["QualityDisposition"];
+        };
+        QualityDispositionPageResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                items: components["schemas"]["QualityDisposition"][];
+                hasNext: boolean;
+                canPropose: boolean;
+                defectiveQuantity: number;
+                unit: string;
             };
         };
         /** @enum {string} */
@@ -18181,6 +18255,95 @@ export interface operations {
                     "application/json": components["schemas"]["QualityNcrResponse"];
                 };
             };
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    listQualityDispositions: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                ncrId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quality disposition result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityDispositionPageResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    proposeQualityDisposition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ncrId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeQualityDisposition"];
+            };
+        };
+        responses: {
+            /** @description Quality disposition result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityDispositionResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    reviewQualityDisposition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ncrId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewQualityDisposition"];
+            };
+        };
+        responses: {
+            /** @description Quality disposition result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityDispositionResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };
     };

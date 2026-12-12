@@ -4626,6 +4626,28 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/VerifyQualityNcr' } } } }
       responses: { '200': { description: Corrective action verified, content: { application/json: { schema: { $ref: '#/components/schemas/QualityNcrResponse' } } } }, '409': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/nonconformances/{ncrId}/dispositions:
+    get:
+      operationId: listQualityDispositions
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: ncrId, in: path, required: true, schema: { type: string } }, { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }]
+      responses: { '200': { description: Quality disposition result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityDispositionPageResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
+    post:
+      operationId: proposeQualityDisposition
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: ncrId, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProposeQualityDisposition' } } } }
+      responses: { '200': { description: Quality disposition result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityDispositionResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/nonconformances/{ncrId}/dispositions/{id}/review:
+    post:
+      operationId: reviewQualityDisposition
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: ncrId, in: path, required: true, schema: { type: string } }, { name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewQualityDisposition' } } } }
+      responses: { '200': { description: Quality disposition result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityDispositionResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
   /performance/rule:
     get:
       operationId: getPerformanceRule
@@ -6871,6 +6893,62 @@ components:
               properties:
                 items: { type: array, items: { $ref: '#/components/schemas/QualityAcceptance' } }
                 hasNext: { type: boolean }
+    QualityDispositionType:
+      type: string
+      enum: [RETURN, REPLACE, REWORK, REPAIR, DOWNGRADE, CONCESSION, SCRAP, SERVICE, CLAIM, RECORD]
+    ProposeQualityDisposition:
+      type: object
+      required: [type, quantity, reason]
+      properties:
+        type: { $ref: '#/components/schemas/QualityDispositionType' }
+        quantity: { type: number, minimum: 0.001, multipleOf: 0.001 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+        evidenceFileId: { type: string, nullable: true }
+        validUntil: { type: string, format: date, nullable: true }
+    ReviewQualityDisposition:
+      type: object
+      required: [decision, note]
+      properties:
+        decision: { type: string, enum: [APPROVED, REJECTED] }
+        note: { type: string, minLength: 1, maxLength: 1000 }
+    QualityDisposition:
+      allOf:
+        - $ref: '#/components/schemas/ProposeQualityDisposition'
+        - type: object
+          required: [id, status, proposedBy, proposedAt, canReview]
+          properties:
+            id: { type: string }
+            status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+            proposedBy: { type: string }
+            proposerName: { type: string, nullable: true }
+            proposedAt: { type: string, format: date-time }
+            reviewedBy: { type: string, nullable: true }
+            reviewerName: { type: string, nullable: true }
+            reviewedAt: { type: string, format: date-time, nullable: true }
+            reviewNote: { type: string, nullable: true }
+            canReview: { type: boolean }
+    QualityDispositionResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/QualityDisposition' }
+    QualityDispositionPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, hasNext, canPropose, defectiveQuantity, unit]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/QualityDisposition' } }
+                hasNext: { type: boolean }
+                canPropose: { type: boolean }
+                defectiveQuantity: { type: number }
+                unit: { type: string }
     QualityNcrCategory: { type: string, enum: [MATERIAL, PROCESS, DELIVERY, DOCUMENT, OTHER] }
     QualityNcrSeverity: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] }
     QualityNcrStatus: { type: string, enum: [OPEN, PENDING_REVIEW, CLOSED] }

@@ -603,6 +603,64 @@ async page => {
     headers: { Authorization: `Bearer ${approverToken}` }, data: approvalBody,
   });
   check(duplicateApproval.status() === 409, 'The recorded conditional approval must not be overwritten');
+  await linkedRow.getByRole('button', { name: /的详情$/ }).click();
+  await page.getByRole('dialog', { name: '质量不符合项详情', exact: true })
+    .getByRole('button', { name: '处置评审', exact: true }).click();
+  const dispositions = page.getByRole('dialog', { name: new RegExp(linkedNcrNumber + '.*处置评审') });
+  await dispositions.getByText('暂无处置方案', { exact: true }).waitFor();
+  const openConcession = async (quantity, reason) => {
+    await dispositions.getByRole('button', { name: '提交处置方案', exact: true }).click();
+    await dispositions.getByRole('combobox', { name: /处置类型/ }).press('ArrowDown');
+    await page.getByRole('option', { name: '让步接收', exact: true }).click();
+    const qty = dispositions.getByRole('spinbutton', { name: /处置数量/ });
+    await qty.fill(quantity);
+    await qty.press('Tab');
+    await dispositions.getByRole('textbox', { name: /处置理由/ }).fill(reason);
+    const until = dispositions.getByPlaceholder('选择有效期', { exact: true });
+    await until.fill('2099-02-02');
+    await until.press('Tab');
+  };
+  await openConcession('0.75', '超量让步测试');
+  await dispositions.getByRole('button', { name: '送审', exact: true }).click();
+  await dispositions.getByRole('alert').filter({ hasText: '让步数量超过剩余批准范围' }).waitFor();
+  await dispositions.getByRole('button', { name: '取消', exact: true }).click();
+  for (const reason of ['首批限定用途接收', '第二批限定用途接收']) {
+    await openConcession('0.4', reason);
+    await dispositions.getByRole('button', { name: '送审', exact: true }).click();
+    await dispositions.getByText(reason, { exact: true }).waitFor();
+  }
+  check(await dispositions.getByRole('button', { name: '批准方案' }).count() === 0, 'Proposer must not see approval actions');
+
+  const lookupNcr = await page.request.get(new URL('/api/quality/nonconformances?keyword=' + linkedNcrNumber, page.url()).href, {
+    headers: standardHeaders,
+  });
+  const linkedNcrId = (await lookupNcr.json()).data.items.find(item => item.ncrNo === linkedNcrNumber).id;
+  const dispositionUrl = new URL(`/api/quality/nonconformances/${linkedNcrId}/dispositions`, page.url()).href;
+  const proposedRows = await page.request.get(dispositionUrl, { headers: standardHeaders });
+  const firstDisposition = (await proposedRows.json()).data.items.find(item => item.reason === '首批限定用途接收');
+  const selfReview = await page.request.post(dispositionUrl + '/' + firstDisposition.id + '/review', {
+    headers: standardHeaders, data: { decision: 'APPROVED', note: '尝试自批' },
+  });
+  check(selfReview.status() === 403, 'Proposer must not approve their own disposition');
+
+  await approverPage.goto(new URL('/quality/nonconformances?keyword=' + linkedNcrNumber, page.url()).href);
+  await approverPage.getByRole('row').filter({ hasText: linkedNcrNumber }).getByRole('button', { name: /的详情$/ }).click();
+  await approverPage.getByRole('dialog', { name: '质量不符合项详情', exact: true })
+    .getByRole('button', { name: '处置评审', exact: true }).click();
+  const reviewerDispositions = approverPage.getByRole('dialog', { name: new RegExp(linkedNcrNumber + '.*处置评审') });
+  const reviewDisposition = async (reason, approved, note) => {
+    await reviewerDispositions.getByLabel('处置方案 让步接收').filter({ hasText: reason })
+      .getByRole('button', { name: approved ? '批准方案' : '驳回方案', exact: true }).click();
+    const prompt = approverPage.getByRole('dialog', { name: approved ? '批准处置方案' : '驳回处置方案', exact: true });
+    await prompt.getByRole('textbox').fill(note);
+    await prompt.getByRole('button', { name: '确定', exact: true }).click();
+  };
+  await reviewDisposition('首批限定用途接收', true, '限量接收，保留原整改');
+  await reviewerDispositions.getByText('限量接收，保留原整改', { exact: true }).waitFor();
+  await reviewDisposition('第二批限定用途接收', true, '测试剩余批准量');
+  await approverPage.getByText('让步数量超过剩余批准范围', { exact: true }).waitFor();
+  await reviewDisposition('第二批限定用途接收', false, '超出剩余批准量，驳回');
+  await reviewerDispositions.getByText('超出剩余批准量，驳回', { exact: true }).waitFor();
   await approverPage.close();
 
   await page.goto(new URL('/quality/nonconformances', page.url()).href);
