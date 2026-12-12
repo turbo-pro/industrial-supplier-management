@@ -23,9 +23,9 @@ test('tenant role page creates a role and replaces grants with the displayed ver
     if (path === '/api/navigation/menus') return route.fulfill(ok([{ id: '1', code: 'SYSTEM', name: '系统管理', route: '/system', component: 'Layout',
       children: [{ id: '2', code: 'ROLE_MANAGEMENT', name: '角色权限', route: '/system/roles', component: 'RolePage', children: [] }] }]));
     if (path === '/api/configuration/branding') return route.fulfill(ok({ systemName: '工业供应商管理系统', logoUrl: '', faviconUrl: '', footerText: '' }));
-    if (path === '/api/access/role-grant-catalog') return route.fulfill(ok({ permissionCodes: ['iam:role:view', 'iam:role:manage'],
+    if (path === '/api/access/role-grant-catalog') return route.fulfill(ok({ permissionCodes: ['iam:role:view', 'iam:role:manage', 'resource:person:id:view'],
       menuCodes: ['ROLE_MANAGEMENT'], resourceCodes: ['supplier:master'], canManage: true,
-      permissions: [{ code: 'iam:role:view', name: '查看角色', type: 'ACTION' }, { code: 'iam:role:manage', name: '管理角色', type: 'ACTION' }],
+      permissions: [{ code: 'iam:role:view', name: '查看角色', type: 'ACTION' }, { code: 'iam:role:manage', name: '管理角色', type: 'ACTION' }, { code: 'resource:person:id:view', name: '查看人员证件号', type: 'FIELD' }],
       menus: [{ code: 'ROLE_MANAGEMENT', name: '角色权限', parentCode: 'SYSTEM_MANAGEMENT', routePath: '/system/roles' }],
       organizations: [{ id: '100', code: 'HQ', name: '总部', type: 'HEADQUARTERS' }], }));
     if (path === '/api/access/roles' && method === 'GET') return route.fulfill(ok(roles));
@@ -86,6 +86,13 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   await page.getByRole('dialog', { name: '新建租户角色' }).getByRole('textbox', { name: '角色名称', exact: true }).fill('场站审核');
   await page.getByRole('dialog', { name: '新建租户角色' }).getByRole('button', { name: '创建' }).click();
   await expect(page.getByText('场站审核').first()).toBeVisible();
+  await page.getByRole('combobox', { name: '操作权限', exact: true }).press('ArrowDown');
+  await expect(page.getByRole('option', { name: /查看人员证件号/ })).toHaveCount(0);
+  await page.getByRole('option', { name: /查看角色/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: '字段权限', exact: true }).press('ArrowDown');
+  await page.getByRole('option', { name: /查看人员证件号/ }).click();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '新增资源' }).click();
   const scopeRow = page.locator('.scope-row').first();
   await expect(scopeRow.getByRole('combobox', { name: '授权组织' })).toHaveCount(0);
@@ -104,7 +111,7 @@ test('tenant role page creates a role and replaces grants with the displayed ver
   await page.getByRole('button', { name: '保存授权' }).click();
   await page.getByRole('button', { name: '确定' }).click();
   await expect.poll(() => savedGrant?.dataScopes?.length).toBe(1);
-  expect(savedGrant).toMatchObject({ version: 1, permissionCodes: [], menuCodes: [],
+  expect(savedGrant).toMatchObject({ version: 1, permissionCodes: ['iam:role:view', 'resource:person:id:view'], menuCodes: [],
     dataScopes: [{ resourceCode: 'supplier:master', scopeType: 'ORGANIZATION_SET', organizationIds: ['100'] }] });
   await expect(page.getByText('场站审核').first()).toBeVisible();
   await expect(nameField).toHaveValue('未保存的第二次改名');

@@ -57,4 +57,26 @@ async page => {
   await page.screenshot({ path: 'output/playwright/iam-batch-roles/mobile.png', fullPage: true });
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: '批量调整账号角色', exact: true }).waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(new URL('/system/roles', page.url()).href);
+  await page.getByRole('button', { name: '新建角色', exact: true }).click();
+  const roleDialog = page.getByRole('dialog', { name: '新建租户角色' });
+  await roleDialog.getByPlaceholder('例如 QUALITY_REVIEWER').fill('FIELD_REVIEWER');
+  await roleDialog.getByRole('textbox', { name: '角色名称', exact: true }).fill('字段审核员');
+  await roleDialog.getByRole('button', { name: '创建', exact: true }).click();
+  await roleDialog.waitFor({ state: 'hidden' });
+  await page.getByRole('combobox', { name: '操作权限', exact: true }).press('ArrowDown');
+  await page.getByRole('option', { name: /查看角色（iam:role:view）/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: '字段权限', exact: true }).press('ArrowDown');
+  await page.getByRole('option', { name: /查看人员证件号/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '新增资源', exact: true }).click();
+  await page.getByRole('combobox', { name: '业务资源', exact: true }).press('ArrowDown');
+  await page.getByRole('option', { name: 'supplier:master', exact: true }).click();
+  await page.getByRole('button', { name: '保存授权', exact: true }).click();
+  const grantsSaved = page.waitForResponse(r => r.url().endsWith('/grants') && r.request().method() === 'PUT' && r.ok());
+  await page.getByRole('dialog', { name: '确认替换角色授权', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
+  await grantsSaved;
+
 }

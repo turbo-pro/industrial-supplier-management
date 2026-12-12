@@ -48,6 +48,20 @@ const showCreate = ref(false);
 const createForm = reactive({ code: '', name: '' });
 const roleName = ref('');
 const permissionCodes = ref<string[]>([]);
+const fieldPermissionSet = computed(() => new Set(
+  catalog.value?.permissions.filter(permission => permission.type === 'FIELD').map(permission => permission.code),
+));
+const actionOptions = computed(() => (catalog.value?.permissionCodes ?? []).filter(code => !fieldPermissionSet.value.has(code)));
+const fieldOptions = computed(() => (catalog.value?.permissionCodes ?? []).filter(code => fieldPermissionSet.value.has(code)));
+const actionPermissions = computed({
+  get: () => permissionCodes.value.filter(code => !fieldPermissionSet.value.has(code)),
+  set: (codes: string[]) => { permissionCodes.value = [...codes, ...fieldPermissions.value]; },
+});
+const fieldPermissions = computed({
+  get: () => permissionCodes.value.filter(code => fieldPermissionSet.value.has(code)),
+  set: (codes: string[]) => { permissionCodes.value = [...actionPermissions.value, ...codes]; },
+});
+
 const menuCodes = ref<string[]>([]);
 const scopes = ref<ScopeForm[]>([]);
 const selectedRole = computed(() => roles.value.find(role => role.id === selectedId.value));
@@ -285,7 +299,8 @@ onMounted(() => { void loadRoles(); });
           <el-form label-position="top" class="role-form">
             <el-form-item label="角色编码"><el-input :model-value="detail.role.code" disabled /></el-form-item>
             <el-form-item label="角色名称"><div class="inline-field"><el-input v-model="roleName" :disabled="!editable||busy" maxlength="100" /><el-button :disabled="!editable || busy || versionConflict" @click="saveName">保存名称</el-button></div></el-form-item>
-            <el-form-item label="操作权限"><el-select v-model="permissionCodes" multiple filterable collapse-tags :disabled="!editable||busy" style="width:100%" placeholder="搜索权限名称或代码"><el-option v-for="code in catalog?.permissionCodes || []" :key="code" :label="permissionLabel(code)" :value="code" /></el-select></el-form-item>
+            <el-form-item label="操作权限"><el-select v-model="actionPermissions" multiple filterable collapse-tags :disabled="!editable||busy" style="width:100%" placeholder="搜索操作权限"><el-option v-for="code in actionOptions" :key="code" :label="permissionLabel(code)" :value="code" /></el-select></el-form-item>
+            <el-form-item v-if="fieldOptions.length || fieldPermissions.length" label="字段权限"><el-select v-model="fieldPermissions" multiple filterable collapse-tags :disabled="!editable||busy" style="width:100%" placeholder="搜索字段权限"><el-option v-for="code in fieldOptions" :key="code" :label="permissionLabel(code)" :value="code" /></el-select></el-form-item>
             <el-form-item label="可见菜单"><el-select v-model="menuCodes" multiple filterable collapse-tags :disabled="!editable||busy" style="width:100%" placeholder="搜索菜单名称或代码"><el-option v-for="code in catalog?.menuCodes || []" :key="code" :label="menuLabel(code)" :value="code" /></el-select></el-form-item>
             <el-alert v-if="navigationPermissionMissing" type="warning" :closable="false" title="当前角色缺少 iam:menu:view；即使配置了菜单代码，登录后的侧栏菜单接口仍会返回 403。" />
             <div class="section-title">数据范围 <el-button link type="primary" :disabled="!editable||busy" @click="scopes.push({resourceCode:'',scopeType:'NONE',organizationIds:[]})">新增资源</el-button></div>

@@ -35,6 +35,12 @@ class IamBatchRolesBrowserFixture {
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForList("""
+                SELECT p.permission_code
+                FROM iam_role r JOIN iam_role_permission rp ON rp.tenant_id=r.tenant_id AND rp.role_id=r.id
+                JOIN sys_permission p ON p.id=rp.permission_id
+                WHERE r.tenant_id=? AND r.role_code='FIELD_REVIEWER'
+                """, String.class, f.tenant())).containsExactlyInAnyOrder("iam:role:view", "resource:person:id:view");
         assertThat(jdbc.queryForObject("SELECT version FROM iam_user WHERE id=?",Integer.class,Long.parseLong(f.first()))).isOne();
         assertThat(jdbc.queryForObject("SELECT version FROM iam_user WHERE id=?",Integer.class,Long.parseLong(f.second()))).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT version FROM iam_user WHERE id=?",Integer.class,Long.parseLong(f.unchanged()))).isZero();

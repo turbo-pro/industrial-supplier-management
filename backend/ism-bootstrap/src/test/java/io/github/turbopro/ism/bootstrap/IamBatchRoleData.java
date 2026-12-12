@@ -16,7 +16,7 @@ final class IamBatchRoleData {
     static Fixture seed(JdbcTemplate jdbc,TenantService tenants,PackagePlanService plans,AccessService access) {
         int n=IDS.incrementAndGet();
         var plan=plans.create(new PackagePlanModels.CreatePackage("BATCH_ROLE_"+n,"批量角色验收"));
-        var draft=plans.createVersion(Long.parseLong(plan.id()),new PackagePlanModels.CreateVersion(1,"验收版",LocalDateTime.now(ZoneOffset.UTC).minusDays(1),List.of(new PackagePlanModels.ModuleGrant("SUPPLIER",true,Map.of("SUPPLIER_COUNT",100L)))));
+        var draft=plans.createVersion(Long.parseLong(plan.id()),new PackagePlanModels.CreateVersion(1,"验收版",LocalDateTime.now(ZoneOffset.UTC).minusDays(1),List.of(new PackagePlanModels.ModuleGrant("SUPPLIER",true,Map.of("SUPPLIER_COUNT",100L)),new PackagePlanModels.ModuleGrant("RESOURCE",true,Map.of()))));
         var published=plans.publish(Long.parseLong(draft.id()),draft.version(),9001);
         String code="BATCH-ROLE-"+n;
         var tenant=tenants.create(new TenantModels.CreateTenant(code,"批量角色租户","Asia/Shanghai","zh-CN",published.id()));
