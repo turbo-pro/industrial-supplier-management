@@ -34,6 +34,12 @@ public interface QualityStandardMapper extends TenantScopedMapper {
     @Select("SELECT " + FIELDS + " FROM qua_standard_version WHERE tenant_id=#{tenantId} AND code=#{code} ORDER BY edition DESC LIMIT 1")
     Row latest(long tenantId, String code);
 
+    @Select("""
+        SELECT id FROM qua_standard_version WHERE tenant_id=#{tenantId} AND code=#{code} AND published_at IS NOT NULL
+        ORDER BY edition DESC LIMIT 1
+        """)
+    Long latestPublishedId(long tenantId, String code);
+
     @Insert("""
         INSERT INTO qua_standard_version(id,tenant_id,code,edition,name,category,requirements,inspection_items)
         VALUES(#{id},#{tenantId},#{code},#{edition},#{name},#{category},#{requirements},#{inspectionItems})

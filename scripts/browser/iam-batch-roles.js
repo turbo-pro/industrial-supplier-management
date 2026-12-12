@@ -495,6 +495,44 @@ async page => {
   });
   check(deniedMatch.status() === 403, 'Standard matching must enforce view permission');
 
+  await qualityNav.getByText('质量验收', { exact: true }).click();
+  await page.getByRole('heading', { name: '质量验收', exact: true }).waitFor();
+  await page.getByText('暂无质量验收记录', { exact: true }).waitFor();
+  const acceptanceForm = page.getByRole('dialog', { name: '登记质量验收', exact: true });
+  const openAcceptance = async no => {
+    await page.getByRole('button', { name: '登记验收', exact: true }).click();
+    await acceptanceForm.getByRole('textbox', { name: /验收编号/ }).fill(no);
+    await acceptanceForm.getByRole('combobox', { name: /所属项目/ }).fill('设备归属验收');
+    await page.getByRole('option', { name: '设备归属验收项目', exact: true }).click();
+    await acceptanceForm.getByRole('textbox', { name: /批次编号/ }).fill('BATCH-QA');
+    await acceptanceForm.getByRole('textbox', { name: /品类名称/ }).fill('精密板材');
+    await acceptanceForm.getByRole('button', { name: '匹配已发布标准', exact: true }).click();
+    await acceptanceForm.getByRole('combobox', { name: /质量标准/ }).press('ArrowDown');
+    await page.getByRole('option', { name: '来料质量标准 · 第 2 版', exact: true }).click();
+  };
+  const acceptanceDetail = page.getByRole('dialog', { name: '质量验收详情', exact: true });
+  const submitAcceptance = acceptanceForm.getByRole('button', { name: '提交验收', exact: true });
+  await openAcceptance('QA-PASS');
+  await submitAcceptance.click();
+  await acceptanceForm.getByRole('alert').filter({ hasText: '必检项缺少结果：板材厚度' }).waitFor();
+  await acceptanceForm.getByRole('textbox', { name: /板材厚度/ }).fill('13.5');
+  await submitAcceptance.click();
+  await acceptanceDetail.getByText('通过', { exact: true }).waitFor();
+  await acceptanceDetail.getByText('13.5', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await acceptanceDetail.waitFor({ state: 'hidden' });
+  await openAcceptance('QA-FAIL');
+  await acceptanceForm.getByRole('textbox', { name: /板材厚度/ }).fill('17');
+  await submitAcceptance.click();
+  await acceptanceDetail.getByText('不通过', { exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole('row').filter({ hasText: 'QA-FAIL' }).getByRole('button', { name: '详情', exact: true }).click();
+  await acceptanceDetail.getByText('10 至 15', { exact: true }).waitFor();
+  await acceptanceDetail.getByText('17', { exact: true }).waitFor();
+  const acceptanceUrl = new URL('/api/quality/acceptances', page.url()).href;
+  const deniedAcceptance = await page.request.get(acceptanceUrl, { headers: { Authorization: `Bearer ${limitedToken}` } });
+  check(deniedAcceptance.status() === 403, 'Quality acceptance must require view permission');
+
   await page.goto(new URL('/quality/nonconformances', page.url()).href);
   await page.getByRole('button', { name: '登记不符合项', exact: true }).click();
   const ncrForm = page.getByRole('dialog', { name: '登记质量不符合项', exact: true });

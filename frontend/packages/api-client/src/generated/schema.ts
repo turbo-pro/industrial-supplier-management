@@ -4312,6 +4312,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listQualityAcceptances"];
+        put?: never;
+        post: operations["submitQualityAcceptance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/nonconformances": {
         parameters: {
             query?: never;
@@ -7015,6 +7031,51 @@ export interface components {
         QualityStandardPageResponse: components["schemas"]["SuccessEnvelope"] & {
             data: {
                 items: components["schemas"]["QualityStandard"][];
+                hasNext: boolean;
+            };
+        };
+        QualityAcceptanceReading: {
+            itemIndex: number;
+            value: string;
+            passed?: boolean;
+        };
+        SubmitQualityAcceptance: {
+            acceptanceNo: string;
+            projectId: string;
+            standardVersionId: string;
+            batchNo?: string;
+            inspectedQuantity: number;
+            readings: components["schemas"]["QualityAcceptanceReading"][];
+        };
+        QualityAcceptanceFinding: {
+            item: components["schemas"]["QualityInspectionItem"];
+            value?: string | null;
+            passed?: boolean | null;
+        };
+        QualityAcceptance: {
+            id: string;
+            acceptanceNo: string;
+            projectId: string;
+            projectName: string;
+            supplierName: string;
+            standardVersionId: string;
+            standardCode: string;
+            standardName: string;
+            standardEdition: number;
+            batchNo?: string | null;
+            inspectedQuantity: number;
+            /** @enum {string} */
+            result: "PASS" | "FAIL";
+            findings: components["schemas"]["QualityAcceptanceFinding"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        QualityAcceptanceResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: components["schemas"]["QualityAcceptance"];
+        };
+        QualityAcceptancePageResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                items: components["schemas"]["QualityAcceptance"][];
                 hasNext: boolean;
             };
         };
@@ -17836,6 +17897,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QualityStandardResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    listQualityAcceptances: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped quality acceptance ledger */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityAcceptancePageResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+        };
+    };
+    submitQualityAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitQualityAcceptance"];
+            };
+        };
+        responses: {
+            /** @description Submitted acceptance with calculated findings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityAcceptanceResponse"];
                 };
             };
             400: components["responses"]["ApiFailure"];

@@ -1,0 +1,305 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { ElMessage } from 'element-plus';
+import type { components } from '@ism/api-client';
+import FileEvidenceActions from '../components/FileEvidenceActions.vue';
+import FileUploadField from '../components/FileUploadField.vue';
+import { useSessionStore } from '../stores/session';
+
+type Acceptance = components['schemas']['QualityAcceptance'];
+type Item = components['schemas']['QualityInspectionItem'];
+type Project = components['schemas']['ProjectSummary'];
+type Standard = components['schemas']['QualityStandard'];
+
+const session = useSessionStore();
+const rows = ref<Acceptance[]>([]);
+const loading = ref(false);
+const listError = ref('');
+const page = ref(0);
+const hasNext = ref(false);
+let listRequest = 0;
+const detail = ref<Acceptance>();
+const editor = ref(false);
+const saving = ref(false);
+const formError = ref('');
+const form = reactive({ acceptanceNo: '', projectId: '', category: '', standardVersionId: '', batchNo: '',
+  inspectedQuantity: 1 as number | undefined });
+const projects = ref<Project[]>([]);
+const selectedProject = ref<Project>();
+let projectRequest = 0;
+const projectLoading = ref(false);
+const projectError = ref('');
+const standards = ref<Standard[]>([]);
+let standardRequest = 0;
+const standardLoading = ref(false);
+const standardError = ref('');
+const matchedCategory = ref('');
+const matchPage = ref(0);
+const matchHasNext = ref(false);
+const chosenStandard = computed(() => standards.value.find(item => item.id === form.standardVersionId));
+const readings = ref<{ value: string; passed?: boolean }[]>([]);
+
+function evidenceItem(item: Item) {
+  return item.type === 'ATTACHMENT' || item.type === 'THIRD_PARTY_REPORT';
+}
+
+async function load(target = page.value) {
+  const request = ++listRequest;
+  listError.value = '';
+  loading.value = true;
+  try {
+    const { data, error } = await session.client.GET('/quality/acceptances', { params: { query: { page: target } } });
+    if (request !== listRequest) return;
+    if (!data?.data) {
+      listError.value = error?.error.message || '验收台账读取失败';
+      return;
+    }
+    rows.value = data.data.items;
+    hasNext.value = data.data.hasNext;
+    page.value = target;
+  } catch {
+    if (request === listRequest) listError.value = '验收台账读取失败';
+  } finally {
+    if (request === listRequest) loading.value = false;
+  }
+}
+
+async function searchProjects(keyword = '') {
+  const request = ++projectRequest;
+  projectLoading.value = true;
+  projectError.value = '';
+  projects.value = [];
+  try {
+    const { data, error } = await session.client.GET('/projects', {
+      params: { query: { keyword: keyword.trim().slice(0, 100) || undefined, status: 'ACTIVE', size: 100 } },
+    });
+    if (request !== projectRequest) return;
+    projects.value = data?.data?.items ?? [];
+    if (!data?.data) projectError.value = error?.error.message || '项目读取失败';
+  } catch {
+    if (request === projectRequest) projectError.value = '项目读取失败';
+  } finally {
+    if (request === projectRequest) projectLoading.value = false;
+  }
+}
+
+function selectProject(id: string) {
+  selectedProject.value = projects.value.find(project => project.id === id)
+    ?? (selectedProject.value?.id === id ? selectedProject.value : undefined);
+}
+
+function clearMatches() {
+  standardRequest++;
+  standardLoading.value = false;
+  standardError.value = '';
+  standards.value = [];
+  matchedCategory.value = '';
+  form.standardVersionId = '';
+  readings.value = [];
+}
+
+async function matchStandards(target = 0) {
+  clearMatches();
+  const category = form.category.trim();
+  if (!category) {
+    standardError.value = '请输入品类名称';
+    return;
+  }
+  const request = ++standardRequest;
+  standardLoading.value = true;
+  try {
+    const { data, error } = await session.client.GET('/quality/standards/matches', {
+      params: { query: { category, page: target } },
+    });
+    if (request !== standardRequest) return;
+    if (!data?.data) {
+      standardError.value = error?.error.message || '标准匹配失败';
+      return;
+    }
+    standards.value = data.data.items;
+    matchedCategory.value = category;
+    matchPage.value = target;
+    matchHasNext.value = data.data.hasNext;
+  } catch {
+    if (request === standardRequest) standardError.value = '标准匹配失败';
+  } finally {
+    if (request === standardRequest) standardLoading.value = false;
+  }
+}
+
+function openEditor() {
+  Object.assign(form, { acceptanceNo: '', projectId: '', category: '', standardVersionId: '', batchNo: '', inspectedQuantity: 1 });
+  selectedProject.value = undefined;
+  formError.value = '';
+  clearMatches();
+  editor.value = true;
+  void searchProjects();
+}
+
+function readStandard() {
+  readings.value = (chosenStandard.value?.inspectionItems ?? []).map(() => ({ value: '' }));
+}
+
+async function submit() {
+  if (saving.value) return;
+  formError.value = '';
+  const acceptanceNo = form.acceptanceNo.trim().toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9_-]{1,63}$/.test(acceptanceNo) || !form.projectId || !form.standardVersionId
+    || !form.inspectedQuantity || form.inspectedQuantity < 0.001) {
+    formError.value = '请核对验收编号、项目、质量标准及验收数量';
+    return;
+  }
+  const token = session.accessToken;
+  const body = { acceptanceNo, projectId: form.projectId, standardVersionId: form.standardVersionId,
+    batchNo: form.batchNo.trim() || undefined, inspectedQuantity: form.inspectedQuantity,
+    readings: readings.value.flatMap(({ value, passed }, itemIndex) => value.trim()
+      ? [{ itemIndex, value: value.trim(), passed }] : []),
+  };
+  saving.value = true;
+  try {
+    const { data, error } = await session.client.POST('/quality/acceptances', { body });
+    if (token !== session.accessToken) return;
+    if (!data?.data) {
+      formError.value = error?.error.message || '验收登记失败';
+      return;
+    }
+    editor.value = false;
+    detail.value = data.data;
+    ElMessage.success('验收结果已保存');
+    await load(0);
+  } catch {
+    if (token === session.accessToken) formError.value = '提交结果未确认，请关闭表单并刷新台账核对编号';
+  } finally {
+    saving.value = false;
+  }
+}
+
+watch(() => session.accessToken, () => {
+  editor.value = false;
+  detail.value = undefined;
+  rows.value = [];
+  projectRequest++;
+  projects.value = [];
+  selectedProject.value = undefined;
+  clearMatches();
+  void load(0);
+});
+onMounted(() => void load());
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-heading"><h1>质量验收</h1><el-button type="primary" @click="openEditor">登记验收</el-button></div>
+    <el-card class="table-card" shadow="never">
+      <template v-if="listError">
+        <p role="alert">{{ listError }}</p>
+        <el-button @click="load()">重试读取</el-button>
+      </template>
+      <el-table v-else v-loading="loading" :data="rows" empty-text="暂无质量验收记录">
+        <el-table-column prop="acceptanceNo" label="验收编号" min-width="140" />
+        <el-table-column prop="projectName" label="项目" min-width="150" />
+        <el-table-column prop="supplierName" label="供应商" min-width="150" />
+        <el-table-column label="标准" min-width="150">
+          <template #default="{ row }">{{ row.standardCode }} · 第 {{ row.standardEdition }} 版</template>
+        </el-table-column>
+        <el-table-column label="结果" width="100">
+          <template #default="{ row }"><el-tag :type="row.result === 'PASS' ? 'success' : 'danger'">{{ row.result === 'PASS' ? '通过' : '不通过' }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="操作" width="85">
+          <template #default="{ row }"><el-button link type="primary" @click="detail = row">详情</el-button></template>
+        </el-table-column>
+      </el-table>
+      <div class="pagination">
+        <el-button :disabled="loading || page === 0" @click="load(page - 1)">上一页</el-button>
+        <span>第 {{ page + 1 }} 页</span>
+        <el-button :disabled="loading || !hasNext" @click="load(page + 1)">下一页</el-button>
+      </div>
+    </el-card>
+
+    <el-dialog v-model="editor" title="登记质量验收" width="min(720px, calc(100vw - 32px))"
+      :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+      <el-form label-position="top" :disabled="saving" @submit.prevent="submit">
+        <el-form-item label="验收编号" required><el-input v-model="form.acceptanceNo" maxlength="64" /></el-form-item>
+        <el-form-item label="所属项目" required>
+          <el-select v-model="form.projectId" filterable remote :remote-method="searchProjects" :loading="projectLoading"
+            placeholder="搜索进行中的项目" @change="selectProject">
+            <el-option v-if="selectedProject && !projects.some(project => project.id === selectedProject?.id)"
+              :label="selectedProject.name" :value="selectedProject.id" />
+            <el-option v-for="project in projects" :key="project.id" :label="project.name" :value="project.id" />
+          </el-select>
+          <span v-if="projectError" role="alert">{{ projectError }}</span>
+        </el-form-item>
+        <el-form-item label="批次编号"><el-input v-model="form.batchNo" maxlength="120" /></el-form-item>
+        <el-form-item label="验收数量" required><el-input-number v-model="form.inspectedQuantity" :min="0.001" :precision="3" /></el-form-item>
+        <el-form-item label="品类名称" required>
+          <el-input v-model="form.category" maxlength="120" @input="clearMatches" />
+          <el-button :loading="standardLoading" @click="matchStandards()">匹配已发布标准</el-button>
+          <span v-if="standardError" role="alert">{{ standardError }}</span>
+          <span v-else-if="matchedCategory && !standards.length" role="status">该品类暂无适用标准</span>
+        </el-form-item>
+        <el-form-item v-if="standards.length" label="质量标准" required>
+          <el-select v-model="form.standardVersionId" @change="readStandard">
+            <el-option v-for="standard in standards" :key="standard.id"
+              :label="`${standard.name} · 第 ${standard.edition} 版`" :value="standard.id"
+              :disabled="!standard.inspectionItems?.length" />
+          </el-select>
+          <span v-if="standards.every(standard => !standard.inspectionItems?.length)" role="status">匹配标准均未配置检验项</span>
+          <template v-if="matchPage || matchHasNext">
+            <el-button :disabled="matchPage === 0" @click="matchStandards(matchPage - 1)">上一页</el-button>
+            <el-button :disabled="!matchHasNext" @click="matchStandards(matchPage + 1)">下一页</el-button>
+          </template>
+        </el-form-item>
+        <section v-if="chosenStandard" :key="chosenStandard.id" aria-label="检验结果录入">
+          <h3>检验结果</h3>
+          <el-card v-for="(item, index) in chosenStandard.inspectionItems" :key="item.name" shadow="never">
+            <template v-if="readings[index]">
+              <p v-if="item.sampleSize">抽样数量 {{ item.sampleSize }}</p>
+              <el-form-item :label="item.name" :required="item.required">
+                <FileUploadField v-if="evidenceItem(item)" v-model="readings[index].value" />
+                <el-select v-else-if="item.type === 'ENUM'" v-model="readings[index].value" clearable>
+                  <el-option v-for="option in item.options" :key="option" :label="option" :value="option" />
+                </el-select>
+                <el-input v-else v-model="readings[index].value" :inputmode="item.type === 'NUMBER' ? 'decimal' : 'text'"
+                  :maxlength="item.type === 'NUMBER' ? 20 : 2000" />
+                <span v-if="item.type === 'NUMBER'">合格区间 {{ item.minValue }} 至 {{ item.maxValue }}</span>
+              </el-form-item>
+              <el-form-item v-if="item.type !== 'NUMBER' && readings[index].value" :label="`${item.name}判定`" required>
+                <el-radio-group v-model="readings[index].passed">
+                  <el-radio :value="true">合格</el-radio><el-radio :value="false">不合格</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </template>
+          </el-card>
+        </section>
+        <p v-if="formError" role="alert">{{ formError }}</p>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="saving" @click="editor = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="submit">提交验收</el-button>
+      </template>
+    </el-dialog>
+
+    <el-drawer :model-value="!!detail" title="质量验收详情" size="min(630px, 100vw)" @close="detail = undefined">
+      <template v-if="detail">
+        <el-descriptions :column="1" border>
+          <el-descriptions-item label="验收编号">{{ detail.acceptanceNo }}</el-descriptions-item>
+          <el-descriptions-item label="项目及供应商">{{ detail.projectName }} · {{ detail.supplierName }}</el-descriptions-item>
+          <el-descriptions-item label="标准版本">{{ detail.standardName }}（{{ detail.standardCode }} · 第 {{ detail.standardEdition }} 版）</el-descriptions-item>
+          <el-descriptions-item label="批次">{{ detail.batchNo || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="验收数量">{{ detail.inspectedQuantity }}</el-descriptions-item>
+          <el-descriptions-item label="结果">{{ detail.result === 'PASS' ? '通过' : '不通过' }}</el-descriptions-item>
+        </el-descriptions>
+        <h3>检验结果</h3>
+        <el-descriptions v-for="finding in detail.findings" :key="finding.item.name" :column="1" border>
+          <el-descriptions-item label="检验项">{{ finding.item.name }}</el-descriptions-item>
+          <el-descriptions-item v-if="finding.item.type === 'NUMBER'" label="当时合格区间">{{ finding.item.minValue }} 至 {{ finding.item.maxValue }}</el-descriptions-item>
+          <el-descriptions-item label="实测结果">
+            <FileEvidenceActions v-if="finding.value && evidenceItem(finding.item)" :file-id="finding.value" />
+            <span v-else>{{ finding.value ?? '未检' }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="判定">{{ finding.passed == null ? '未检' : finding.passed ? '合格' : '不合格' }}</el-descriptions-item>
+        </el-descriptions>
+      </template>
+    </el-drawer>
+  </div>
+</template>

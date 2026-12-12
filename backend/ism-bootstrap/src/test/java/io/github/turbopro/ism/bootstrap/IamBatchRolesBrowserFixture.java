@@ -73,6 +73,16 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForList("""
+                SELECT a.result FROM qua_acceptance a JOIN qua_standard_version v
+                  ON v.id=a.standard_version_id AND v.tenant_id=a.tenant_id
+                WHERE a.tenant_id=? AND a.project_id=90005 AND a.supplier_id=90001
+                  AND a.batch_no='BATCH-QA' AND v.edition=2
+                  AND JSON_UNQUOTE(JSON_EXTRACT(a.inspected_items, '$[0].item.name'))='板材厚度'
+                  AND (a.acceptance_no='QA-PASS' OR a.acceptance_no='QA-FAIL')
+                ORDER BY a.acceptance_no
+                """, String.class, f.tenant())).containsExactly("FAIL", "PASS");
+
+        assertThat(jdbc.queryForList("""
                 SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(inspection_items, '$[0].maxValue')) AS DECIMAL(18,6))
                 FROM qua_standard_version WHERE tenant_id=? AND code='STANDARD-E2E'
                   AND JSON_UNQUOTE(JSON_EXTRACT(inspection_items, '$[0].name'))='板材厚度'

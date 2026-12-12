@@ -37,6 +37,7 @@ export default createRouter({history:createWebHistory(),routes:[
   {path:'/safety/issues',component:SafetyIssuePage,meta:{title:'安全隐患整改'}},
   {path:'/safety/credentials',component:SafetyCredentialPage,meta:{title:'培训与作业凭证'}},
   {path:'/safety/attendance',component:SafetyAttendancePage,meta:{title:'现场出入'}},
+  {path:'/quality/acceptances',component:()=>import('./views/QualityAcceptancePage.vue'),meta:{title:'质量验收'}},
   {path:'/quality/standards',component:QualityStandardPage,meta:{title:'质量标准'}},
   {path:'/quality/nonconformances',component:QualityNonconformancePage,meta:{title:'质量不符合项'}},
   {path:'/performance/evaluations',component:PerformanceEvaluationPage,meta:{title:'供应商绩效'}},

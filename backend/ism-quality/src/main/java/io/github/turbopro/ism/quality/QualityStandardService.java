@@ -148,7 +148,7 @@ public class QualityStandardService {
         }
     }
 
-    private List<QualityStandardController.InspectionItem> items(QualityStandardMapper.Row row) {
+    List<QualityStandardController.InspectionItem> items(QualityStandardMapper.Row row) {
         if (row.inspectionItems() == null) return List.of();
         try {
             return json.readValue(row.inspectionItems(), new TypeReference<>() {});

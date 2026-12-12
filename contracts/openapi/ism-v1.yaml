@@ -4562,6 +4562,19 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: Quality standard result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityStandardResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/acceptances:
+    get:
+      operationId: listQualityAcceptances
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }]
+      responses: { '200': { description: Scoped quality acceptance ledger, content: { application/json: { schema: { $ref: '#/components/schemas/QualityAcceptancePageResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' } }
+    post:
+      operationId: submitQualityAcceptance
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SubmitQualityAcceptance' } } } }
+      responses: { '200': { description: Submitted acceptance with calculated findings, content: { application/json: { schema: { $ref: '#/components/schemas/QualityAcceptanceResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
   /quality/nonconformances:
     get:
       operationId: listQualityNonconformances
@@ -6756,6 +6769,67 @@ components:
               required: [items, hasNext]
               properties:
                 items: { type: array, items: { $ref: '#/components/schemas/QualityStandard' } }
+                hasNext: { type: boolean }
+    QualityAcceptanceReading:
+      type: object
+      required: [itemIndex, value]
+      properties:
+        itemIndex: { type: integer, minimum: 0, maximum: 49 }
+        value: { type: string, minLength: 1, maxLength: 2000 }
+        passed: { type: boolean }
+    SubmitQualityAcceptance:
+      type: object
+      required: [acceptanceNo, projectId, standardVersionId, inspectedQuantity, readings]
+      properties:
+        acceptanceNo: { type: string, pattern: '^[A-Z0-9][A-Z0-9_-]{1,63}$' }
+        projectId: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        standardVersionId: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        batchNo: { type: string, maxLength: 120 }
+        inspectedQuantity: { type: number, minimum: 0.001, multipleOf: 0.001 }
+        readings: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/QualityAcceptanceReading' } }
+    QualityAcceptanceFinding:
+      type: object
+      required: [item]
+      properties:
+        item: { $ref: '#/components/schemas/QualityInspectionItem' }
+        value: { type: string, nullable: true }
+        passed: { type: boolean, nullable: true }
+    QualityAcceptance:
+      type: object
+      required: [id, acceptanceNo, projectId, projectName, supplierName, standardVersionId, standardCode, standardName, standardEdition, inspectedQuantity, result, findings, createdAt]
+      properties:
+        id: { type: string }
+        acceptanceNo: { type: string }
+        projectId: { type: string }
+        projectName: { type: string }
+        supplierName: { type: string }
+        standardVersionId: { type: string }
+        standardCode: { type: string }
+        standardName: { type: string }
+        standardEdition: { type: integer }
+        batchNo: { type: string, nullable: true }
+        inspectedQuantity: { type: number }
+        result: { type: string, enum: [PASS, FAIL] }
+        findings: { type: array, items: { $ref: '#/components/schemas/QualityAcceptanceFinding' } }
+        createdAt: { type: string, format: date-time }
+    QualityAcceptanceResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/QualityAcceptance' }
+    QualityAcceptancePageResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, hasNext]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/QualityAcceptance' } }
                 hasNext: { type: boolean }
     QualityNcrCategory: { type: string, enum: [MATERIAL, PROCESS, DELIVERY, DOCUMENT, OTHER] }
     QualityNcrSeverity: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] }

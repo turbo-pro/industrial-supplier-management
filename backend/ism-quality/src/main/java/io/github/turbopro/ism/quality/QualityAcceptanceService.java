@@ -1,0 +1,160 @@
+package io.github.turbopro.ism.quality;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.turbopro.ism.common.api.error.ApiException;
+import io.github.turbopro.ism.common.api.error.CommonErrorCode;
+import io.github.turbopro.ism.common.infrastructure.authorization.AuthorizationContext;
+import io.github.turbopro.ism.common.infrastructure.authorization.DataTarget;
+import io.github.turbopro.ism.common.infrastructure.tenant.SiteContext;
+import io.github.turbopro.ism.common.infrastructure.tenant.TenantContext;
+import io.github.turbopro.ism.operation.AuditService;
+import io.github.turbopro.ism.operation.OperationIdGenerator;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Service
+public class QualityAcceptanceService {
+    public record Finding(QualityStandardController.InspectionItem item, String value, Boolean passed) {}
+    public record View(String id, String acceptanceNo, String projectId, String projectName, String supplierName,
+                       String standardVersionId, String standardCode, String standardName, int standardEdition,
+                       String batchNo, BigDecimal inspectedQuantity, String result, List<Finding> findings,
+                       LocalDateTime createdAt) {}
+    public record Page(List<View> items, boolean hasNext) {}
+
+    private static final int PAGE_SIZE = 20;
+    private final QualityAcceptanceMapper mapper;
+    private final QualityStandardMapper standards;
+    private final QualityStandardService standardService;
+    private final OperationIdGenerator ids;
+    private final AuditService audit;
+    private final ObjectMapper json;
+
+    public QualityAcceptanceService(QualityAcceptanceMapper mapper, QualityStandardMapper standards,
+                                    QualityStandardService standardService, OperationIdGenerator ids,
+                                    AuditService audit, ObjectMapper json) {
+        this.mapper = mapper;
+        this.standards = standards;
+        this.standardService = standardService;
+        this.ids = ids;
+        this.audit = audit;
+        this.json = json;
+    }
+
+    public Page list(int page) {
+        var identity = TenantContext.require();
+        var scope = AuthorizationContext.require().dataScope("project");
+        var rows = mapper.list(identity.tenantId(), identity.actorId(), siteId(), scope.type().name(),
+                scope.organizationIds(), scope.projectIds(), (long) page * PAGE_SIZE, PAGE_SIZE + 1);
+        return new Page(rows.stream().limit(PAGE_SIZE).map(this::view).toList(), rows.size() > PAGE_SIZE);
+    }
+
+    @Transactional
+    public View submit(QualityAcceptanceController.Submit command) {
+        var identity = TenantContext.require();
+        long projectId = parseId(command.projectId());
+        var project = mapper.activeProject(identity.tenantId(), projectId);
+        var scope = AuthorizationContext.require().dataScope("project");
+        Long site = siteId();
+        if (project == null || (site != null && site != project.organizationId())
+                || !scope.allows(new DataTarget(project.organizationId(), projectId, project.managerId(),
+                        project.createdBy()), identity.actorId())) {
+            throw new ApiException(CommonErrorCode.NOT_FOUND, "进行中的项目不存在或无权访问");
+        }
+        long standardId = parseId(command.standardVersionId());
+        var standard = standards.get(identity.tenantId(), standardId);
+        if (standard == null || standard.publishedAt() == null) throw invalid("请选择已发布的质量标准");
+        if (!Objects.equals(standards.latestPublishedId(identity.tenantId(), standard.code()), standardId)) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "该标准已发布新版，请重新匹配后提交");
+        }
+        var items = standardService.items(standard);
+        if (items.isEmpty()) throw invalid("所选标准尚未配置检验项");
+        var readings = new HashMap<Integer, QualityAcceptanceController.Reading>();
+        for (var reading : command.readings()) {
+            if (reading.itemIndex() >= items.size() || readings.putIfAbsent(reading.itemIndex(), reading) != null) {
+                throw invalid("检验项索引重复或无效");
+            }
+        }
+        var findings = new ArrayList<Finding>();
+        for (int index = 0; index < items.size(); index++) {
+            var item = items.get(index);
+            var reading = readings.get(index);
+            if (reading == null) {
+                if (item.required()) throw invalid("必检项缺少结果：" + item.name());
+                findings.add(new Finding(item, null, null));
+                continue;
+            }
+            String value = reading.value().strip();
+            boolean passed = evaluate(item, value, reading.passed(), identity);
+            findings.add(new Finding(item, value, passed));
+        }
+        if (readings.isEmpty()) throw invalid("至少需要填写一项检验结果");
+        String result = findings.stream().anyMatch(finding -> Boolean.FALSE.equals(finding.passed())) ? "FAIL" : "PASS";
+        long id = ids.nextId();
+        try {
+            mapper.insert(id, identity.tenantId(), command.acceptanceNo(), projectId, project.supplierId(), standardId,
+                    command.batchNo() == null || command.batchNo().isBlank() ? null : command.batchNo().strip(),
+                    command.inspectedQuantity(), result, encode(findings), identity.actorId());
+        } catch (DuplicateKeyException exception) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "验收编号已存在，请核对台账");
+        }
+        audit.append(new AuditService.AuditCommand("QUALITY_ACCEPTANCE_SUBMIT", "QUALITY_ACCEPTANCE", id, null,
+                Map.of(), Map.of("acceptanceNo", command.acceptanceNo(), "result", result), null, null));
+        return view(mapper.inserted(identity.tenantId(), id));
+    }
+
+    private boolean evaluate(QualityStandardController.InspectionItem item, String value, Boolean passed,
+                             TenantContext.Identity identity) {
+        switch (item.type()) {
+            case NUMBER -> {
+                if (!value.matches("-?[0-9]{1,12}(\\.[0-9]{1,6})?")) throw invalid(item.name() + "：请输入有效数值");
+                var number = new BigDecimal(value);
+                return number.compareTo(item.minValue()) >= 0 && number.compareTo(item.maxValue()) <= 0;
+            }
+            case ENUM -> {
+                if (!item.options().contains(value)) throw invalid(item.name() + "：请选择标准中的选项");
+            }
+            case ATTACHMENT, THIRD_PARTY_REPORT -> {
+                if (mapper.ownedFile(identity.tenantId(), identity.actorId(), parseId(value)) == 0) {
+                    throw invalid(item.name() + "：请上传可用的附件或报告");
+                }
+            }
+            case TEXT -> { }
+        }
+        if (passed == null) throw invalid(item.name() + "：请选择检验判定");
+        return passed;
+    }
+
+    private long parseId(String value) {
+        try {
+            long id = Long.parseLong(value);
+            if (id > 0) return id;
+        } catch (NumberFormatException ignored) { }
+        throw invalid("记录 ID 无效");
+    }
+
+    private String encode(List<Finding> findings) {
+        try { return json.writeValueAsString(findings); }
+        catch (JsonProcessingException exception) { throw new IllegalStateException("Cannot encode quality findings", exception); }
+    }
+
+    private View view(QualityAcceptanceMapper.Row row) {
+        try {
+            List<Finding> findings = json.readValue(row.inspectedItems(), new TypeReference<>() {});
+            return new View(Long.toString(row.id()), row.acceptanceNo(), Long.toString(row.projectId()), row.projectName(),
+                    row.supplierName(), Long.toString(row.standardVersionId()), row.standardCode(), row.standardName(),
+                    row.standardEdition(), row.batchNo(), row.inspectedQuantity(), row.result(), findings, row.createdAt());
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot decode quality findings", exception);
+        }
+    }
+
+    private Long siteId() { return SiteContext.current().map(SiteContext.Identity::siteId).orElse(null); }
+    private ApiException invalid(String message) { return new ApiException(CommonErrorCode.VALIDATION_FAILED, message); }
+}
