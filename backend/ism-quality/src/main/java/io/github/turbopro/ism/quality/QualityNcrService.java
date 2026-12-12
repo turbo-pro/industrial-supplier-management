@@ -19,7 +19,7 @@ public class QualityNcrService {
         this.mapper = mapper; this.ids = ids; this.audit = audit;
     }
 
-    public QualityNcrModels.Page list(String keyword, String status, int page, int size) {
+    public QualityNcrModels.Page list(String keyword, String status, boolean overdueOnly, int page, int size) {
         var identity = TenantContext.require();
         var scope = scope();
         String search = keyword == null || keyword.isBlank() ? null : "%" + keyword.trim().replace("=", "==").replace("%", "=%").replace("_", "=_") + "%";
@@ -28,9 +28,10 @@ public class QualityNcrService {
             try { state = QualityNcrModels.Status.valueOf(status).name(); }
             catch (IllegalArgumentException exception) { throw invalid("状态无效"); }
         }
-        long total = mapper.count(identity.tenantId(), search, state, scope.type().name(),
+        LocalDate overdueBefore = overdueOnly ? LocalDate.now() : null;
+        long total = mapper.count(identity.tenantId(), search, state, overdueBefore, scope.type().name(),
                 scope.organizationIds(), scope.projectIds(), identity.actorId());
-        var items = mapper.list(identity.tenantId(), search, state, scope.type().name(),
+        var items = mapper.list(identity.tenantId(), search, state, overdueBefore, scope.type().name(),
                 scope.organizationIds(), scope.projectIds(), identity.actorId(), Math.multiplyExact(page, size), size);
         return new QualityNcrModels.Page(total, page, size, items.stream().map(this::view).toList());
     }

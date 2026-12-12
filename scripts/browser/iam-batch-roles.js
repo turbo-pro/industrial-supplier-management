@@ -411,7 +411,7 @@ async page => {
   await receivedDate.fill('2025-01-01');
   await receivedDate.press('Tab');
   const correctionDeadline = ncrForm.getByPlaceholder('选择整改期限', { exact: true });
-  await correctionDeadline.fill('2099-01-01');
+  await correctionDeadline.fill('2025-01-02');
   await correctionDeadline.press('Tab');
   await ncrForm.locator('input[type=file]').setInputFiles({
     name: 'quality-inspection.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nQuality inspection'),
@@ -427,6 +427,19 @@ async page => {
   await ncrForm.getByRole('button', { name: '登记', exact: true }).click();
   await ncrForm.waitFor({ state: 'hidden' });
   const ncr = page.getByRole('row').filter({ hasText: 'NCR-UPLOAD' });
+  const overdueOnly = page.getByText('仅看逾期', { exact: true });
+  await overdueOnly.click();
+  const overdueResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/quality/nonconformances') && url.searchParams.get('overdueOnly') === 'true'
+      && response.ok();
+  });
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  check((await (await overdueResponse).json()).data.items.some(item => item.ncrNo === 'NCR-UPLOAD'),
+    'Overdue query should return the unfinished NCR');
+  await ncr.getByText('待整改 · 已逾期', { exact: true }).waitFor();
+  await overdueOnly.click();
+  await page.getByRole('button', { name: '查询', exact: true }).click();
   await ncr.getByRole('button', { name: '提交措施', exact: true }).click();
   const measures = page.getByRole('dialog', { name: '提交纠正预防措施', exact: true });
   await measures.getByRole('textbox', { name: /根本原因/ }).fill('检验工装偏移');
@@ -438,7 +451,7 @@ async page => {
   await measures.getByText(/quality-measures.pdf.*上传完成/).waitFor();
   await measures.getByRole('button', { name: '提交复验', exact: true }).click();
   await measures.waitFor({ state: 'hidden' });
-  await ncr.getByText('待复验', { exact: true }).waitFor();
+  await ncr.getByText('待复验 · 已逾期', { exact: true }).waitFor();
   await ncr.getByRole('button', { name: '历程', exact: true }).click();
   const events = page.getByRole('dialog', { name: /NCR-UPLOAD.*处理历程/ });
   await events.getByText(/重新校正工装/).waitFor();
@@ -472,5 +485,10 @@ async page => {
   await reinspection.getByRole('button', { name: '确定', exact: true }).click();
   await ncr.getByText('已关闭', { exact: true }).waitFor();
   await qualityDetail.getByText('复测数据合格', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await qualityDetail.waitFor({ state: 'hidden' });
+  await overdueOnly.click();
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await ncr.waitFor({ state: 'hidden' });
 
 }

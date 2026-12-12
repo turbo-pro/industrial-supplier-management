@@ -78,7 +78,7 @@ async function openReviewDetail(id: string) {
 }
 
 const total = ref(0);
-const filter = reactive({ keyword: '', status: '' as '' | components['schemas']['QualityNcrStatus'], page: 0, size: 20 });
+const filter = reactive({ overdueOnly: false, keyword: '', status: '' as '' | components['schemas']['QualityNcrStatus'], page: 0, size: 20 });
 const form = reactive({ ncrNo: '', projectId: '', title: '', category: 'MATERIAL' as components['schemas']['QualityNcrCategory'],
   severity: 'MEDIUM' as components['schemas']['QualityNcrSeverity'], description: '', inspectionDate: '',
   inspectedQuantity: 1, defectiveQuantity: 1, unit: '件', evidenceFileId: '', deadline: '', responsibleUserId: '' });
@@ -96,7 +96,7 @@ async function load() {
   try {
     const { data, error } = await session.client.GET('/quality/nonconformances', {
       params: { query: { keyword: filter.keyword || undefined, status: filter.status || undefined,
-        page: filter.page, size: filter.size } }
+        overdueOnly: filter.overdueOnly || undefined, page: filter.page, size: filter.size } }
     });
     if (error) { ElMessage.error(error.error.message); return; }
     rows.value = data?.data?.items ?? [];
@@ -262,10 +262,11 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
     <el-card shadow="never" class="filter-card"><el-form inline>
       <el-form-item label="关键词"><el-input v-model="filter.keyword" clearable placeholder="编号、标题或供应商" /></el-form-item>
       <el-form-item label="状态"><el-select v-model="filter.status" clearable style="width:140px"><el-option v-for="(label,key) in states" :key="key" :label="label" :value="key" /></el-select></el-form-item>
+      <el-form-item><el-checkbox v-model="filter.overdueOnly">仅看逾期</el-checkbox></el-form-item>
       <el-button type="primary" @click="filter.page=0;load()">查询</el-button>
     </el-form></el-card>
     <el-card shadow="never" class="table-card"><PersonalTableViews table-key="quality.ncr" :defaults="columnDefinitions" @change="tableColumns=$event"/><el-table :key="tableColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="rows">
-      <el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :label="columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='title'"><strong>{{row.title}}</strong><div class="subtext">{{row.projectName}} · {{row.supplierName}}</div></template><template v-else-if="column.key==='severity'">{{severities[row.severity as keyof typeof severities]}}</template><template v-else-if="column.key==='quantity'">{{row.defectiveQuantity}} / {{row.inspectedQuantity}} {{row.unit}}</template><el-tag v-else-if="column.key==='status'" :type="row.overdue?'danger':row.status==='CLOSED'?'success':'warning'">{{row.overdue?'已逾期':states[row.status as keyof typeof states]}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column>
+      <el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :label="columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='title'"><strong>{{row.title}}</strong><div class="subtext">{{row.projectName}} · {{row.supplierName}}</div></template><template v-else-if="column.key==='severity'">{{severities[row.severity as keyof typeof severities]}}</template><template v-else-if="column.key==='quantity'">{{row.defectiveQuantity}} / {{row.inspectedQuantity}} {{row.unit}}</template><el-tag v-else-if="column.key==='status'" :type="row.overdue?'danger':row.status==='CLOSED'?'success':'warning'">{{states[row.status as keyof typeof states]}}{{row.overdue?' · 已逾期':''}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column>
       <el-table-column label="操作" width="245"><template #default="{row}"><el-button link type="primary" :aria-label="`查看不符合项 ${row.ncrNo} 的详情`" @click="openReviewDetail(row.id)">详情</el-button><el-button v-if="row.status==='OPEN'" link type="primary" @click="openAction(row)">提交措施</el-button><template v-if="row.status==='PENDING_REVIEW'"><el-button link type="success" @click="verify(row,'PASS')">通过</el-button><el-button link type="danger" @click="verify(row,'REJECT')">驳回</el-button></template><el-button link @click="showEvents(row)">历程</el-button></template></el-table-column>
     </el-table><div class="pagination"><el-pagination :current-page="filter.page+1" :total="total" :page-size="filter.size" layout="total, prev, pager, next" @current-change="(page: number) => {filter.page=page-1;load()}" /></div></el-card>
     <el-dialog v-model="createDialog" title="登记质量不符合项" width="min(760px, calc(100vw - 32px))"

@@ -419,7 +419,7 @@ class B0InfrastructureIT {
                 try (TenantContext.Scope other = TenantContext.open(tenantId + 100000, 1L)) {
                     assertThat(qualityExitCheck.blockers(supplierId)).allSatisfy(b -> assertThat(b.count()).isZero());
                 }
-                assertThat(qualityNcrMapper.count(tenantId, null, "OPEN", "TENANT_ALL", java.util.Set.of(), java.util.Set.of(), 1)).isOne();
+                assertThat(qualityNcrMapper.count(tenantId, null, "OPEN", null, "TENANT_ALL", java.util.Set.of(), java.util.Set.of(), 1)).isOne();
                 assertThat(qualityNcrMapper.rectify(tenantId, ncrId, "焊接参数错误", "返工", "校准设备", fileId, 1, 0)).isOne();
                 assertThat(qualityNcrMapper.verify(tenantId, ncrId, "REJECT", "仍不合格", 1, 1)).isOne();
                 assertThat(qualityNcrMapper.rectify(tenantId, ncrId, "焊接参数错误", "再次返工", "校准设备", fileId, 1, 2)).isOne();

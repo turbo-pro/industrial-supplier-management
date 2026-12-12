@@ -17560,6 +17560,8 @@ export interface operations {
             query?: {
                 keyword?: string;
                 status?: components["schemas"]["QualityNcrStatus"];
+                /** @description Only unresolved issues whose deadline is before today */
+                overdueOnly?: boolean;
                 page?: number;
                 size?: number;
             };

@@ -21,9 +21,10 @@ public class QualityNcrController {
     @GetMapping @RequiresPermission("quality:ncr:view")
     public ApiResponse<QualityNcrModels.Page> list(@RequestParam(defaultValue = "") @Size(max = 100) String keyword,
                                                     @RequestParam(defaultValue = "") String status,
+                                                    @RequestParam(defaultValue = "false") boolean overdueOnly,
                                                     @RequestParam(defaultValue = "0") @Min(0) int page,
                                                     @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return responses.success(service.list(keyword, status, page, size));
+        return responses.success(service.list(keyword, status, overdueOnly, page, size));
     }
     @GetMapping("/{id}") @RequiresPermission("quality:ncr:view")
     public ApiResponse<QualityNcrModels.View> get(@PathVariable long id) { return responses.success(service.get(id)); }
