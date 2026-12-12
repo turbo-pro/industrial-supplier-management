@@ -73,6 +73,9 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForObject("""
+                SELECT responsible_user_id FROM qua_nonconformance WHERE tenant_id=? AND ncr_no='NCR-UPLOAD'
+                """, Long.class, f.tenant())).isEqualTo(Long.parseLong(f.first()));
+        assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM qua_nonconformance q JOIN res_file_object f
                   ON f.id=q.action_file_id AND f.tenant_id=q.tenant_id
                 WHERE q.tenant_id=? AND q.ncr_no='NCR-UPLOAD' AND q.status='CLOSED'

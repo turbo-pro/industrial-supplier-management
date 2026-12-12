@@ -20,6 +20,26 @@ const events = ref<Event[]>([]);
 const loading = ref(false);
 const saving = ref(false);
 const createError = ref('');
+const responsibleUsers = ref<components['schemas']['AccessUser'][]>([]);
+const responsibleLoading = ref(false);
+const responsibleNotice = ref('');
+async function loadResponsibleUsers() {
+  const token = session.accessToken;
+  responsibleLoading.value = true;
+  responsibleUsers.value = [];
+  responsibleNotice.value = '';
+  try {
+    const { data } = await session.client.GET('/access/users');
+    if (token !== session.accessToken) return;
+    responsibleUsers.value = (data?.data ?? []).filter(user => user.status === 'ACTIVE');
+    if (!data?.data) responsibleNotice.value = '用户目录暂不可用，可指派给自己';
+  } catch {
+    if (token === session.accessToken) responsibleNotice.value = '用户目录暂不可用，可指派给自己';
+  } finally {
+    if (token === session.accessToken) responsibleLoading.value = false;
+  }
+}
+
 const createDialog = ref(false);
 const actionDialog = ref(false);
 const eventsDialog = ref(false);
@@ -38,6 +58,7 @@ function closeReviewDetail() {
 }
 
 async function openReviewDetail(id: string) {
+  if (!responsibleUsers.value.length && !responsibleLoading.value) void loadResponsibleUsers();
   const request = ++detailRequest;
   const token = session.accessToken;
   reviewDetailId.value = id;
@@ -91,6 +112,7 @@ async function openCreate() {
     unit: '件', evidenceFileId: '', deadline: '', responsibleUserId: session.actorId ?? '' });
   createError.value = '';
   createDialog.value = true;
+  void loadResponsibleUsers();
 }
 
 async function create() {
@@ -187,6 +209,10 @@ async function showEvents(row: Ncr) {
 
 watch(() => session.accessToken, () => {
   closeReviewDetail();
+  createDialog.value = false;
+  responsibleUsers.value = [];
+  responsibleLoading.value = false;
+  responsibleNotice.value = '';
   actionDialog.value = false;
   eventsDialog.value = false;
   selected.value = null;
@@ -221,7 +247,14 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
       <el-col :span="12"><el-form-item label="验收日期 *"><el-date-picker v-model="form.inspectionDate" placeholder="选择验收日期" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
       <el-col :span="12"><el-form-item label="整改期限 *"><el-date-picker v-model="form.deadline" placeholder="选择整改期限" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
       <el-col :span="12"><el-form-item label="验收证据文件" required><FileUploadField v-if="createDialog" v-model="form.evidenceFileId" /></el-form-item></el-col>
-      <el-col :span="12"><el-form-item label="责任人 ID *"><el-input v-model="form.responsibleUserId" /></el-form-item></el-col>
+      <el-col :span="12"><el-form-item label="整改责任人" required>
+        <el-select v-model="form.responsibleUserId" filterable :loading="responsibleLoading" style="width:100%">
+          <el-option v-if="session.actorId" label="我自己" :value="session.actorId" />
+          <el-option v-for="user in responsibleUsers.filter(user => user.id !== session.actorId)" :key="user.id"
+            :label="`${user.displayName}（${user.username}）`" :value="user.id" />
+        </el-select>
+        <span v-if="responsibleNotice" role="status">{{ responsibleNotice }}</span>
+      </el-form-item></el-col>
     </el-row></el-form><template #footer><el-button :disabled="saving" @click="createDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="create">登记</el-button></template></el-dialog>
     <el-dialog v-model="actionDialog" title="提交纠正预防措施" width="min(680px, calc(100vw - 32px))" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving"><el-form label-position="top" :disabled="saving">
       <el-alert v-if="selected?.verificationResult === 'REJECT'" title="上次复验未通过"
@@ -240,6 +273,7 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
       <el-descriptions v-else-if="reviewDetail" :column="1" border>
         <el-descriptions-item label="编号与标题">{{ reviewDetail.ncrNo }} · {{ reviewDetail.title }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ states[reviewDetail.status] }}</el-descriptions-item>
+        <el-descriptions-item label="整改责任人">{{ responsibleUsers.find(user => user.id === reviewDetail?.responsibleUserId)?.displayName || reviewDetail.responsibleUserId }}</el-descriptions-item>
         <el-descriptions-item label="验收与缺陷数量">{{ reviewDetail.inspectedQuantity }} / {{ reviewDetail.defectiveQuantity }} {{ reviewDetail.unit }}</el-descriptions-item>
         <el-descriptions-item label="验收证据"><FileEvidenceActions :file-id="reviewDetail.evidenceFileId" /></el-descriptions-item>
         <el-descriptions-item label="根本原因">{{ reviewDetail.rootCause || '—' }}</el-descriptions-item>

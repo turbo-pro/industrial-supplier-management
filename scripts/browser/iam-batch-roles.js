@@ -402,6 +402,8 @@ async page => {
   await ncrForm.getByRole('combobox', { name: /所属项目/ }).press('ArrowDown');
   await page.getByRole('option', { name: '设备归属验收项目', exact: true }).click();
   await ncrForm.getByRole('textbox', { name: /问题描述/ }).fill('来料检验发现偏差');
+  await ncrForm.getByRole('combobox', { name: /整改责任人/ }).press('ArrowDown');
+  await page.getByRole('option', { name: '账号一（batch-one）', exact: true }).click();
   const receivedDate = ncrForm.getByPlaceholder('选择验收日期', { exact: true });
   await receivedDate.fill('2025-01-01');
   await receivedDate.press('Tab');
@@ -445,6 +447,7 @@ async page => {
   await ncr.getByRole('button', { name: '查看不符合项 NCR-UPLOAD 的详情', exact: true }).click();
   const qualityDetail = page.getByRole('dialog', { name: '质量不符合项详情', exact: true });
   await qualityDetail.getByText('重新校正工装', { exact: true }).waitFor();
+  await qualityDetail.getByText('账号一', { exact: true }).waitFor();
   check(await qualityDetail.getByRole('button', { name: '下载', exact: true }).count() === 2,
     'Review detail should show both evidence files');
   await qualityDetail.getByRole('button', { name: '驳回复验', exact: true }).click();
