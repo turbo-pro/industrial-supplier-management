@@ -23,6 +23,9 @@ public final class WorkflowModels {
     public record InstanceRow(long id,long definitionId,int definitionVersion,String processInstanceId,long starterId,String businessType,String businessId,String status,String result,LocalDateTime startedAt,LocalDateTime finishedAt) {}
     public record InstanceView(String id,String definitionId,int definitionVersion,String processInstanceId,String businessType,String businessId,String status,String result,LocalDateTime startedAt,LocalDateTime finishedAt) {}
     public record TaskView(String id,String processInstanceId,String taskDefinitionKey,String name,String assignee,LocalDateTime createdAt,String businessType,String businessId) {}
+    public record TimelineNode(String id, String name, String assignee, String assigneeName, String status,
+                               Decision decision, String comment, LocalDateTime startedAt, LocalDateTime finishedAt) {}
+    public record InstanceTimeline(InstanceView instance, List<TimelineNode> nodes, boolean truncated) {}
     public enum Decision { APPROVE, REJECT }
     public record CompleteTask(@NotNull Decision decision,@Size(max=500) String comment) {}
 }

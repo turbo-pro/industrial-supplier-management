@@ -3253,6 +3253,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/instances/my/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyWorkflowInstanceTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/tasks/my": {
         parameters: {
             query?: never;
@@ -7692,6 +7708,28 @@ export interface components {
         };
         WorkflowInstanceListResponse: components["schemas"]["SuccessEnvelope"] & {
             data?: components["schemas"]["WorkflowInstance"][];
+        };
+        WorkflowTimelineNode: {
+            id: string;
+            name?: string | null;
+            assignee?: string | null;
+            assigneeName?: string | null;
+            /** @enum {string} */
+            status: "WAITING" | "ASSIGNED" | "ENDED" | "CANCELLED";
+            /** @enum {string|null} */
+            decision?: "APPROVE" | "REJECT" | null;
+            comment?: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
+        WorkflowInstanceTimelineResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                instance: components["schemas"]["WorkflowInstance"];
+                nodes: components["schemas"]["WorkflowTimelineNode"][];
+                truncated: boolean;
+            };
         };
         WorkflowTaskResponse: components["schemas"]["SuccessEnvelope"] & {
             data?: components["schemas"]["WorkflowTask"];
@@ -15625,6 +15663,31 @@ export interface operations {
                 };
             };
             403: components["responses"]["ApiFailure"];
+        };
+    };
+    getMyWorkflowInstanceTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Starter-scoped workflow timeline with up to 200 recent nodes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInstanceTimelineResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     listMyWorkflowTasks: {

@@ -39,7 +39,8 @@ class IamBatchRolesBrowserFixture {
             var role = access.createRole(new AccessModels.CreateRole("QUALITY_APPROVER", "质量批准角色"));
             access.grantRole(Long.parseLong(role.id()), new AccessModels.GrantRole(role.version(),
                     Set.of("iam:menu:view", "iam:organization:view", "quality:acceptance:view",
-                            "quality:acceptance:approve-conditional", "quality:ncr:view", "quality:disposition:review"),
+                            "quality:acceptance:approve-conditional", "quality:ncr:view", "quality:disposition:review",
+                            "workflow:instance:start"),
                     Set.of("QUALITY_ACCEPTANCE", "QUALITY_NCR"),
                     List.of(new AccessModels.DataScopeGrant("project", "TENANT_ALL", Set.of()),
                             new AccessModels.DataScopeGrant("quality:ncr", "TENANT_ALL", Set.of()))));
@@ -87,6 +88,11 @@ class IamBatchRolesBrowserFixture {
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForList("""
+                SELECT c.TYPE_ FROM ACT_HI_COMMENT c JOIN wf_business_instance i ON i.process_instance_id=c.PROC_INST_ID_
+                WHERE i.tenant_id=? AND i.business_id='WF-DEMO-2' AND c.TYPE_ IN ('ISM_APPROVE','ISM_REJECT')
+                """, String.class, f.tenant())).containsExactlyInAnyOrder("ISM_APPROVE", "ISM_REJECT");
+
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM wf_definition d
                 JOIN wf_definition_version first ON first.tenant_id=d.tenant_id AND first.definition_id=d.id

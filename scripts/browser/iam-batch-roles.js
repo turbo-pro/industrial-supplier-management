@@ -811,6 +811,11 @@ async page => {
   };
   await publishWorkflow(1);
   await beginWorkflow('WF-DEMO-1');
+  const timeline = page.getByRole('dialog', { name: '审批办理历程', exact: true });
+  await page.getByRole('row').filter({ hasText: 'WF-DEMO-1' }).getByRole('button', { name: '办理历程', exact: true }).click();
+  await timeline.getByText('待认领', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await timeline.waitFor({ state: 'hidden' });
   await flow.getByRole('button', { name: '编辑草稿', exact: true }).click();
   const editFlow = page.getByRole('dialog', { name: '编辑流程草稿', exact: true });
   await editFlow.getByRole('button', { name: '配置顺序审批', exact: true }).click();
@@ -856,6 +861,20 @@ async page => {
   await definitionsMenu.click();
   await page.getByRole('row').filter({ hasText: 'WF-DEMO-1' }).getByText('已通过', { exact: true }).waitFor();
   await page.getByRole('row').filter({ hasText: 'WF-DEMO-2' }).getByText('已驳回', { exact: true }).waitFor();
+  const timelineRead = page.waitForResponse(response => response.url().endsWith('/timeline') && response.ok());
+  await page.getByRole('row').filter({ hasText: 'WF-DEMO-2' }).getByRole('button', { name: '办理历程', exact: true }).click();
+  const timelineResult = await timelineRead;
+  await timeline.getByText('已驳回', { exact: true }).waitFor();
+  await timeline.getByText('材料初审', { exact: true }).waitFor();
+  await timeline.getByText('人工复核', { exact: true }).waitFor();
+  await timeline.getByText('通过', { exact: true }).waitFor();
+  await timeline.getByText('驳回', { exact: true }).waitFor();
+  check(await timeline.getByText('审批联验意见', { exact: true }).count() === 2, 'Each handled node must retain its own comment');
+  check(await timeline.getByText('办理人：验收管理员', { exact: true }).count() === 2, 'Each node must display the actual handler');
+  const otherTimeline = await page.request.get(timelineResult.url(), { headers: { Authorization: `Bearer ${approverToken}` } });
+  check(otherTimeline.status() === 404, 'A different starter in the same tenant must not read the timeline');
+  await page.keyboard.press('Escape');
+  await timeline.waitFor({ state: 'hidden' });
   const deniedInstances = await page.request.get(new URL('/api/workflows/instances/my', page.url()).href, {
     headers: { Authorization: `Bearer ${limitedToken}` },
   });

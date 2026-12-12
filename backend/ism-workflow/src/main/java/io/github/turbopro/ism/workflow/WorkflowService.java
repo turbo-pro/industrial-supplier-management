@@ -4,6 +4,10 @@ import io.github.turbopro.ism.common.api.error.*;
 import io.github.turbopro.ism.common.infrastructure.tenant.TenantContext;
 import io.github.turbopro.ism.operation.OperationIdGenerator;
 import org.flowable.engine.*;
+import org.flowable.engine.task.Comment;
+import org.flowable.task.api.history.HistoricTaskInstance;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import org.flowable.task.api.Task;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -14,11 +18,61 @@ import java.util.*;
 public class WorkflowService {
     private static final Set<String> RESERVED_VARIABLES=Set.of("_ismTenantId","_ismStarterId","_ismBusinessType","_ismBusinessId");
     private final WorkflowMapper mapper;private final OperationIdGenerator ids;private final BpmnPolicyValidator validator;private final RepositoryService repository;private final RuntimeService runtime;private final TaskService tasks;
-    public WorkflowService(WorkflowMapper mapper,OperationIdGenerator ids,BpmnPolicyValidator validator,RepositoryService repository,RuntimeService runtime,TaskService tasks){this.mapper=mapper;this.ids=ids;this.validator=validator;this.repository=repository;this.runtime=runtime;this.tasks=tasks;}
+    private final HistoryService history;
+    public WorkflowService(WorkflowMapper mapper,OperationIdGenerator ids,BpmnPolicyValidator validator,RepositoryService repository,RuntimeService runtime,TaskService tasks,HistoryService history){this.mapper=mapper;this.ids=ids;this.validator=validator;this.repository=repository;this.runtime=runtime;this.tasks=tasks;this.history=history;}
     public List<WorkflowModels.DefinitionView> definitions(){return mapper.definitions(TenantContext.require().tenantId()).stream().map(this::view).toList();}
     public List<WorkflowModels.InstanceView> myInstances() {
         var identity = TenantContext.require();
         return mapper.instancesStartedBy(identity.tenantId(), identity.actorId()).stream().map(this::instance).toList();
+    }
+
+    public WorkflowModels.InstanceTimeline myInstanceTimeline(long id) {
+        var identity = TenantContext.require();
+        var row = mapper.instanceStartedBy(identity.tenantId(), identity.actorId(), id);
+        if (row == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
+        int limit = 200;
+        var historyRows = history.createHistoricTaskInstanceQuery()
+                .taskTenantId(Long.toString(identity.tenantId())).processInstanceId(row.processInstanceId())
+                .orderByHistoricTaskInstanceStartTime().desc().orderByTaskId().desc().listPage(0, limit + 1);
+        if (historyRows.isEmpty()) return new WorkflowModels.InstanceTimeline(instance(row), List.of(), false);
+
+        var actors = historyRows.stream().limit(limit).map(HistoricTaskInstance::getAssignee)
+                .filter(Objects::nonNull).filter(value -> value.matches("[1-9][0-9]{0,18}")
+                        && (value.length() < 19 || value.compareTo(Long.toString(Long.MAX_VALUE)) <= 0))
+                .map(Long::parseLong).distinct().toList();
+        var names = new HashMap<String, String>();
+        if (!actors.isEmpty()) mapper.actorNames(identity.tenantId(), actors)
+                .forEach(actor -> names.put(actor.id(), actor.displayName()));
+
+        var comments = new HashMap<String, Comment>();
+        for (var comment : tasks.getProcessInstanceComments(row.processInstanceId())) {
+            if (comment.getTaskId() == null) continue;
+            comments.merge(comment.getTaskId(), comment, (previous, incoming) ->
+                    incoming.getTime().after(previous.getTime()) ? incoming : previous);
+        }
+        var nodes = historyRows.stream().limit(limit).map(task -> timelineNode(task, comments.get(task.getId()), names)).toList();
+        var chronologicalNodes = new ArrayList<>(nodes);
+        Collections.reverse(chronologicalNodes);
+        return new WorkflowModels.InstanceTimeline(instance(row), chronologicalNodes, historyRows.size() > limit);
+    }
+
+    private WorkflowModels.TimelineNode timelineNode(HistoricTaskInstance task, Comment comment, Map<String, String> names) {
+        WorkflowModels.Decision decision = comment == null ? null : switch (Objects.toString(comment.getType(), "")) {
+            case "ISM_APPROVE" -> WorkflowModels.Decision.APPROVE;
+            case "ISM_REJECT" -> WorkflowModels.Decision.REJECT;
+            default -> null;
+        };
+        String status;
+        if (task.getEndTime() == null) status = task.getAssignee() == null ? "WAITING" : "ASSIGNED";
+        else if (task.getDeleteReason() != null && !"completed".equalsIgnoreCase(task.getDeleteReason()) && decision == null) status = "CANCELLED";
+        else status = "ENDED";
+        return new WorkflowModels.TimelineNode(task.getId(), task.getName(), task.getAssignee(),
+                names.get(task.getAssignee()), status, decision, comment == null ? null : comment.getFullMessage(),
+                localTime(task.getStartTime()), localTime(task.getEndTime()));
+    }
+
+    private LocalDateTime localTime(Date time) {
+        return time == null ? null : time.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();
     }
 
     public WorkflowModels.DefinitionView definition(long id){return view(require(id));}
@@ -60,9 +114,8 @@ public class WorkflowService {
             throw new ApiException(CommonErrorCode.FORBIDDEN, "请先认领待办");
         }
         String processId = task.getProcessInstanceId();
-        if (command.comment() != null && !command.comment().isBlank()) {
-            tasks.addComment(taskId, processId, command.comment().trim());
-        }
+        String remark = Objects.toString(command.comment(), "").trim();
+        tasks.addComment(taskId, processId, "ISM_" + command.decision().name(), remark);
         if (command.decision() == WorkflowModels.Decision.REJECT) {
             runtime.deleteProcessInstance(processId, "REJECTED");
             mapper.finishInstance(identity.tenantId(), processId, "COMPLETED", "REJECTED");

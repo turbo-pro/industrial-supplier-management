@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
+import WorkflowInstanceTimeline from '../components/WorkflowInstanceTimeline.vue';
 import WorkflowVersionHistory from '../components/WorkflowVersionHistory.vue';
 import WorkflowSequenceEditor from '../components/WorkflowSequenceEditor.vue';
 import { useSessionStore } from '../stores/session';
@@ -17,6 +18,7 @@ const designing = ref(false);
 const selected = ref<Definition>();
 const starting = ref<Definition>();
 const historyTarget = ref<Definition>();
+const timelineTarget = ref<string>();
 const businessId = ref('');
 const loading = ref(false);
 const instanceLoading = ref(false);
@@ -201,6 +203,7 @@ function loadWorkspace() {
   instances.value = [];
   editing.value = undefined;
   historyTarget.value = undefined;
+  timelineTarget.value = undefined;
   starting.value = undefined;
   if (session.accessToken) {
     void loadDefinitions();
@@ -257,9 +260,13 @@ onMounted(loadWorkspace);
         </el-table-column>
         <el-table-column prop="startedAt" label="发起时间" min-width="170" />
         <el-table-column prop="processInstanceId" label="流程实例 ID" min-width="150" show-overflow-tooltip />
+        <el-table-column label="操作" width="90">
+          <template #default="{ row }"><el-button link type="primary" @click="timelineTarget = row.id">办理历程</el-button></template>
+        </el-table-column>
       </el-table>
     </el-card>
 
+    <WorkflowInstanceTimeline v-if="timelineTarget" :key="timelineTarget" :instance-id="timelineTarget" @close="timelineTarget = undefined" />
     <WorkflowVersionHistory v-if="historyTarget" :definition-id="historyTarget.id" :definition-name="historyTarget.name"
       :current-version="historyTarget.currentVersion" @close="historyTarget = undefined" @copy="copyPublishedXml" />
 

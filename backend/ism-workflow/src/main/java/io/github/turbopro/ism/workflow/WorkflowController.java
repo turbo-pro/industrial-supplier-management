@@ -41,6 +41,12 @@ public class WorkflowController {
         return responses.success(service.myInstances());
     }
 
+    @GetMapping("/instances/my/{id}/timeline")
+    @RequiresPermission("workflow:instance:start")
+    public ApiResponse<WorkflowModels.InstanceTimeline> myInstanceTimeline(@PathVariable @Positive long id) {
+        return responses.success(service.myInstanceTimeline(id));
+    }
+
     @GetMapping("/tasks/my") @RequiresPermission("workflow:task:view") ApiResponse<List<WorkflowModels.TaskView>> myTasks(){return responses.success(service.myTasks());}
     @PostMapping("/tasks/{taskId}/claim") @RequiresPermission("workflow:task:operate") ApiResponse<WorkflowModels.TaskView> claim(@PathVariable String taskId){return responses.success(service.claim(taskId));}
     @PostMapping("/tasks/{taskId}/complete") @RequiresPermission("workflow:task:operate") ApiResponse<Void> complete(@PathVariable String taskId,@Valid @RequestBody WorkflowModels.CompleteTask command){service.complete(taskId,command);return responses.success(null);}

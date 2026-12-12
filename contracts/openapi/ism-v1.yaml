@@ -3736,6 +3736,13 @@ paths:
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
       responses: { '200': { description: Latest 200 instances started by the current tenant user, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceListResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' } }
+  /workflows/instances/my/{id}/timeline:
+    get:
+      operationId: getMyWorkflowInstanceTimeline
+      tags: [Workflow]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Starter-scoped workflow timeline with up to 200 recent nodes, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceTimelineResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/tasks/my:
     get:
       operationId: listMyWorkflowTasks
@@ -7126,6 +7133,32 @@ components:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/WorkflowInstance' } } }]
     WorkflowInstanceListResponse:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/WorkflowInstance' } } } }]
+    WorkflowTimelineNode:
+      type: object
+      required: [id, status, startedAt]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        assignee: { type: string, nullable: true }
+        assigneeName: { type: string, nullable: true }
+        status: { type: string, enum: [WAITING, ASSIGNED, ENDED, CANCELLED] }
+        decision: { type: string, enum: [APPROVE, REJECT], nullable: true }
+        comment: { type: string, nullable: true }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
+    WorkflowInstanceTimelineResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [instance, nodes, truncated]
+              properties:
+                instance: { $ref: '#/components/schemas/WorkflowInstance' }
+                nodes: { type: array, items: { $ref: '#/components/schemas/WorkflowTimelineNode' } }
+                truncated: { type: boolean }
     WorkflowTaskResponse:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/WorkflowTask' } } }]
     WorkflowTaskListResponse:
