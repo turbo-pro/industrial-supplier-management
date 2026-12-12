@@ -320,4 +320,17 @@ async page => {
   await issueHistory.getByText('验收意见：补充防护罩固定情况', { exact: true }).waitFor();
   check(await issueHistory.getByRole('listitem').count() === 4, 'Each rectification and verification must have a snapshot');
 
+  await page.keyboard.press('Escape');
+  await issueDetail.waitFor({ state: 'hidden' });
+  const secondIssuePage = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return url.pathname === '/api/safety/issues' && url.searchParams.get('page') === '1' && r.ok();
+  });
+  await page.locator('.el-pagination .btn-next').click();
+  await secondIssuePage;
+  await page.getByRole('cell', { name: 'PAGED-1', exact: true }).waitFor();
+  await page.getByRole('textbox', { name: '关键词', exact: true }).fill('ISSUE-PROOF');
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await issue.getByText('已关闭', { exact: true }).waitFor();
+
 }

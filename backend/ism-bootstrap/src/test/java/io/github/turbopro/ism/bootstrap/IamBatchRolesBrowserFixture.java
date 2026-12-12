@@ -59,6 +59,14 @@ class IamBatchRolesBrowserFixture {
                 VALUES(90006,?,?,90005,90001,'ISSUE-PROOF','整改证据验收','EQUIPMENT','MEDIUM','检查记录',
                     CURRENT_TIMESTAMP,CURRENT_DATE + INTERVAL 1 DAY,?,?,?)
                 """, f.tenant(), organization, f.admin(), f.admin(), f.admin());
+        for (int n = 1; n <= 20; n++) {
+            jdbc.update("""
+                    INSERT INTO saf_issue(id,tenant_id,organization_id,project_id,supplier_id,issue_no,title,category,severity,
+                        description,discovered_at,deadline,responsible_user_id,created_by,updated_by,updated_at)
+                    VALUES(?,?,?,90005,90001,?,'历史隐患','EQUIPMENT','MEDIUM','验收记录',
+                        '2025-01-01','2025-01-02',?,?,?,'2025-01-01')
+                    """, 91000 + n, f.tenant(), organization, "PAGED-" + n, f.admin(), f.admin(), f.admin());
+        }
         Files.writeString(control.resolve("fixture.json"),new ObjectMapper().writeValueAsString(Map.of("code",f.code(),"first",f.first(),"second",f.second(),"unchanged",f.unchanged(),"baseRole",f.baseRole())));
         Files.writeString(control.resolve("ready"),"http://127.0.0.1:"+port);
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
