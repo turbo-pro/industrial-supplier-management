@@ -106,7 +106,33 @@ async page => {
   await assetDetail.getByText('2027-01-31', { exact: true }).waitFor();
   await assetDetail.getByRole('button', { name: '编辑车辆设备', exact: true }).click();
   const assetEditor = page.getByRole('dialog', { name: '编辑车辆设备', exact: true });
-  await assetEditor.getByRole('textbox', { name: '型号', exact: true }).fill('验收型号 V2');
+  const model = assetEditor.getByRole('textbox', { name: '型号', exact: true });
+  await model.fill('本地未提交的型号');
+  const assetUrl = new URL('/api/resources/assets/90004', page.url()).href;
+  const current = await page.request.get(assetUrl, { headers: { Authorization: `Bearer ${token}` } });
+  const original = (await current.json()).data;
+  const concurrent = await page.request.put(assetUrl, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      code: original.code, name: original.name, supplierId: original.supplierId, type: original.type,
+      inspectionExpiryDate: original.inspectionExpiryDate, model: '另一操作已保存的型号', version: original.version,
+    },
+  });
+  check(concurrent.ok(), 'Concurrent asset update failed');
+  const assetConflict = page.waitForResponse(r => r.url() === assetUrl && r.request().method() === 'PUT' && r.status() === 409);
+  await assetEditor.getByRole('button', { name: '保存资料', exact: true }).click();
+  await assetConflict;
+  const readLatest = assetEditor.getByRole('button', { name: '读取最新资料', exact: true });
+  await readLatest.click();
+  await page.getByRole('button', { name: '保留当前输入', exact: true }).click();
+  check(await model.inputValue() === '本地未提交的型号', 'Cancel must preserve the local draft');
+  await readLatest.click();
+  const fresh = page.waitForResponse(r => r.url() === assetUrl && r.request().method() === 'GET' && r.ok());
+  await page.getByRole('button', { name: '读取并替换', exact: true }).click();
+  await fresh;
+  await page.waitForFunction(() => [...document.querySelectorAll('.el-dialog input')]
+    .some(input => input.value === '另一操作已保存的型号'));
+  await model.fill('验收型号 V2');
   await assetEditor.getByRole('button', { name: '保存资料', exact: true }).click();
   await page.getByText('车辆设备资料已更新', { exact: true }).waitFor();
   await assetEditor.waitFor({ state: 'hidden' });

@@ -37,6 +37,38 @@ function openAssetEdit() {
   dialog.value = true;
 }
 
+async function reloadAssetForEdit() {
+  const asset = assetEditing.value;
+  if (!asset || savingAsset.value) return;
+  try {
+    await ElMessageBox.confirm('读取成功后将用最新保存的资料替换当前输入。', '读取最新车辆设备资料', {
+      type: 'warning', confirmButtonText: '读取并替换', cancelButtonText: '保留当前输入',
+    });
+  } catch {
+    return;
+  }
+  if (assetEditing.value !== asset || savingAsset.value) return;
+  savingAsset.value = true;
+  try {
+    const { data, error } = await session.client.GET('/resources/assets/{id}', { params: { path: { id: asset.id } } });
+    if (assetEditing.value !== asset) return;
+    if (!data?.data) {
+      assetSaveError.value = error?.error.message ?? '最新资料读取失败，当前输入已保留';
+      return;
+    }
+    assetDetail.value = data.data;
+    if (assetEditable.value) openAssetEdit();
+    else {
+      dialog.value = false;
+      ElMessage.warning('车辆设备当前状态不可编辑，已显示最新详情');
+    }
+  } catch {
+    if (assetEditing.value === asset) assetSaveError.value = '最新资料读取失败，当前输入已保留';
+  } finally {
+    savingAsset.value = false;
+  }
+}
+
 async function updateAsset() {
   const asset = assetEditing.value;
   if (!asset || savingAsset.value || assetVersionConflict.value) return;
@@ -62,7 +94,7 @@ async function updateAsset() {
     if (!data?.data) {
       assetVersionConflict.value = response.status === 409;
       assetSaveError.value = assetVersionConflict.value
-        ? '资料版本或状态已变化。请核对当前输入，关闭表单后重新打开详情。'
+        ? '资料版本或状态已变化。当前输入已保留，请核对后读取最新资料。'
         : error?.error.message ?? '保存失败，请重试';
       return;
     }
@@ -72,7 +104,10 @@ async function updateAsset() {
     ElMessage.success('车辆设备资料已更新');
     await load();
   } catch {
-    if (assetEditing.value === asset) assetSaveError.value = '保存结果暂未确认，请重新打开详情核对。';
+    if (assetEditing.value === asset) {
+      assetVersionConflict.value = true;
+      assetSaveError.value = '保存结果暂未确认，当前输入已保留。请读取最新资料核对。';
+    }
   } finally {
     savingAsset.value = false;
   }
@@ -193,4 +228,5 @@ function switchTab(name:string){void router.push(name==='persons'?'/resources/pe
   width="min(720px, calc(100vw - 32px))" :close-on-click-modal="!savingAsset" :close-on-press-escape="!savingAsset"
   :show-close="!savingAsset" @closed="assetEditing = undefined"><el-form v-if="tab==='persons'" label-position="top"><el-row :gutter="18"><el-col :span="12"><el-form-item label="人员编码 *"><el-input v-model="personForm.code"/></el-form-item></el-col><el-col :span="12"><el-form-item label="姓名 *"><el-input v-model="personForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="personForm.supplierId" filterable style="width:100%"><el-option v-for="s in suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="personForm.projectId" clearable style="width:100%"><el-option v-for="p in availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="证件类型"><el-select v-model="personForm.idType"><el-option label="居民身份证" value="NATIONAL_ID"/><el-option label="护照" value="PASSPORT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col><el-col :span="16"><el-form-item label="证件号码 *"><el-input v-model="personForm.idNumber"/></el-form-item></el-col><el-col :span="8"><el-form-item label="手机"><el-input v-model="personForm.mobile"/></el-form-item></el-col><el-col :span="8"><el-form-item label="岗位"><el-input v-model="personForm.jobTitle"/></el-form-item></el-col><el-col :span="8"><el-form-item label="工种"><el-input v-model="personForm.tradeType"/></el-form-item></el-col><el-col :span="12"><el-form-item label="特种作业类型"><el-select v-model="personForm.specialWorkType" clearable placeholder="普通岗位无需选择" style="width:100%"><el-option label="电工作业" value="ELECTRICAL"/><el-option label="焊接作业" value="WELDING"/><el-option label="高处作业" value="WORK_AT_HEIGHT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col></el-row></el-form><el-form v-else label-position="top" :disabled="savingAsset">
   <el-alert v-if="assetEditing && assetSaveError" :title="assetSaveError" type="error" :closable="false" />
+  <el-button v-if="assetEditing && assetVersionConflict" :disabled="savingAsset" @click="reloadAssetForEdit">读取最新资料</el-button>
   <el-row :gutter="18"><el-col :span="12"><el-form-item label="资产编码 *"><el-input v-model="assetForm.code" :disabled="!!assetEditing"/></el-form-item></el-col><el-col :span="12"><el-form-item label="资产名称 *"><el-input v-model="assetForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="assetForm.supplierId" :disabled="!!assetEditing" filterable style="width:100%"><el-option v-if="assetEditing" :label="assetEditing.supplierName" :value="assetEditing.supplierId"/><el-option v-for="s in assetEditing ? [] : suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="assetForm.projectId" :disabled="!!assetEditing" clearable style="width:100%"><el-option v-if="assetEditing?.projectId" :label="assetEditing.projectCode || assetEditing.projectId" :value="assetEditing.projectId"/><el-option v-for="p in assetEditing ? [] : availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="资产类型"><el-select v-model="assetForm.type" :disabled="!!assetEditing"><el-option label="车辆" value="VEHICLE"/><el-option label="设备" value="EQUIPMENT"/><el-option label="工器具" value="TOOL"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="车牌号"><el-input v-model="assetForm.plateNo"/></el-form-item></el-col><el-col :span="8"><el-form-item label="出厂编号"><el-input v-model="assetForm.serialNo"/></el-form-item></el-col><el-col :span="8"><el-form-item label="品牌"><el-input v-model="assetForm.brand"/></el-form-item></el-col><el-col :span="8"><el-form-item label="型号"><el-input v-model="assetForm.model"/></el-form-item></el-col><el-col :span="8"><el-form-item label="检验到期日"><el-date-picker v-model="assetForm.inspectionExpiryDate" value-format="YYYY-MM-DD"/></el-form-item></el-col></el-row></el-form><template #footer><el-button :disabled="savingAsset" @click="dialog=false">取消</el-button><el-button type="primary" :loading="savingAsset" :disabled="!!assetEditing && assetVersionConflict" @click="save">{{ assetEditing ? '保存资料' : '确认登记' }}</el-button></template></el-dialog><el-pagination style="margin-top:16px" :current-page="query.page+1" :total="total" :page-size="query.size" layout="total, prev, pager, next" @current-change="(page:number)=>{query.page=page-1;load()}"/></div></template>
