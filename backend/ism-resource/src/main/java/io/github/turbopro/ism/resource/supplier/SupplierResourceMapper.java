@@ -6,6 +6,14 @@ import io.github.turbopro.ism.common.infrastructure.tenant.TenantScopedMapper;im
  String AF="<if test='keyword != null'> AND (x.asset_code LIKE #{keyword} ESCAPE '=' OR x.asset_name LIKE #{keyword} ESCAPE '=' OR x.plate_no LIKE #{keyword} ESCAPE '=' OR s.supplier_name LIKE #{keyword} ESCAPE '=')</if><if test='status != null'> AND x.status=#{status}</if>";
  @Select("SELECT organization_id FROM sup_supplier WHERE tenant_id=#{tenantId} AND id=#{supplierId} AND deleted=0 AND status='ACTIVE' FOR UPDATE")Long supplierOrg(long tenantId,long supplierId);
  @Select("SELECT COUNT(*) FROM prj_project WHERE tenant_id=#{tenantId} AND id=#{projectId} AND supplier_id=#{supplierId} AND status IN ('PLANNED','ACTIVE','SUSPENDED')")int projectMatches(long tenantId,long projectId,long supplierId);
+ record AssetProject(long organizationId, long managerId, long createdBy) {}
+ @Select("""
+         SELECT organization_id,manager_id,created_by FROM prj_project
+         WHERE tenant_id=#{tenantId} AND id=#{projectId} AND supplier_id=#{supplierId}
+           AND status IN ('PLANNED','ACTIVE','SUSPENDED')
+         FOR SHARE
+         """)
+ AssetProject assetProject(long tenantId, long projectId, long supplierId);
  @Select("<script>SELECT COUNT(*) FROM res_supplier_person x JOIN sup_supplier s ON s.id=x.supplier_id WHERE x.tenant_id=#{tenantId}"+PS+PF+"</script>")long countPersons(long tenantId,String keyword,String status,String scopeType,Set<Long> organizationIds,Set<Long> projectIds,long actorId);
  @Select("<script>SELECT x.id,x.organization_id,x.supplier_id,x.project_id,s.supplier_code,s.supplier_name,p.project_code,x.person_code,x.person_name,x.id_type,x.id_number_masked,x.mobile,x.job_title,x.trade_type,x.special_work_type,x.entry_date,x.exit_date,x.status,x.status_reason,x.created_by,x.version,x.updated_at FROM res_supplier_person x JOIN sup_supplier s ON s.id=x.supplier_id AND s.tenant_id=x.tenant_id LEFT JOIN prj_project p ON p.id=x.project_id AND p.tenant_id=x.tenant_id WHERE x.tenant_id=#{tenantId}"+PS+PF+" ORDER BY x.updated_at DESC LIMIT #{size} OFFSET #{offset}</script>")List<SupplierResourceModels.PersonRow> persons(long tenantId,String keyword,String status,String scopeType,Set<Long> organizationIds,Set<Long> projectIds,long actorId,int offset,int size);
  @Select("SELECT x.id,x.organization_id,x.supplier_id,x.project_id,s.supplier_code,s.supplier_name,p.project_code,x.person_code,x.person_name,x.id_type,x.id_number_masked,x.mobile,x.job_title,x.trade_type,x.special_work_type,x.entry_date,x.exit_date,x.status,x.status_reason,x.created_by,x.version,x.updated_at FROM res_supplier_person x JOIN sup_supplier s ON s.id=x.supplier_id AND s.tenant_id=x.tenant_id LEFT JOIN prj_project p ON p.id=x.project_id AND p.tenant_id=x.tenant_id WHERE x.tenant_id=#{tenantId} AND x.id=#{id}")SupplierResourceModels.PersonRow person(long tenantId,long id);

@@ -111,6 +111,12 @@ async page => {
   const assetUrl = new URL('/api/resources/assets/90004', page.url()).href;
   const current = await page.request.get(assetUrl, { headers: { Authorization: `Bearer ${token}` } });
   const original = (await current.json()).data;
+  const invalidProject = await page.request.put(assetUrl, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { code: original.code, name: original.name, supplierId: original.supplierId,
+      type: original.type, projectId: '90999', version: original.version },
+  });
+  check(invalidProject.status() === 400, 'Asset binding must reject a project outside the candidate set');
   const concurrent = await page.request.put(assetUrl, {
     headers: { Authorization: `Bearer ${token}` },
     data: {
@@ -133,6 +139,9 @@ async page => {
   await page.waitForFunction(() => [...document.querySelectorAll('.el-dialog input')]
     .some(input => input.value === '另一操作已保存的型号'));
   await model.fill('验收型号 V2');
+  const projectChoice = assetEditor.getByRole('combobox', { name: '所属项目', exact: true });
+  await projectChoice.fill('ASSET-PROJECT');
+  await page.getByRole('option', { name: '设备归属验收项目（ASSET-PROJECT）', exact: true }).click();
   await assetEditor.getByRole('button', { name: '保存资料', exact: true }).click();
   await page.getByText('车辆设备资料已更新', { exact: true }).waitFor();
   await assetEditor.waitFor({ state: 'hidden' });
@@ -149,6 +158,7 @@ async page => {
   await assetRow.getByRole('button', { name: '查看资产 交接验收设备 的详情', exact: true }).click();
   await assetDetail.getByText('验收接收组', { exact: true }).waitFor();
   await assetDetail.getByText('设备与检验资料已交接', { exact: true }).waitFor();
+  await assetDetail.getByText('ASSET-PROJECT', { exact: true }).waitFor();
   check(!(await assetDetail.getByRole('button', { name: '编辑车辆设备', exact: true }).count()), 'Handed-over assets cannot be edited');
   const deniedAsset = await page.request.get(new URL('/api/resources/assets/90004', page.url()).href, {
     headers: { Authorization: `Bearer ${limitedToken}` },

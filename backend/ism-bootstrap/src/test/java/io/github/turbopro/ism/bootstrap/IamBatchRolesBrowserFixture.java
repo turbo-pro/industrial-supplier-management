@@ -46,17 +46,23 @@ class IamBatchRolesBrowserFixture {
                     status,inspection_expiry_date,created_by,updated_by)
                 VALUES(90004,?,?,90001,'ASSET-DETAIL','交接验收设备','EQUIPMENT','AVAILABLE','2027-01-31',?,?)
                 """, f.tenant(), organization, f.admin(), f.admin());
+        jdbc.update("""
+                INSERT INTO prj_project(id,tenant_id,organization_id,supplier_id,project_code,project_name,project_type,
+                    planned_start_date,planned_end_date,manager_id,created_by,updated_by)
+                VALUES(90005,?,?,90001,'ASSET-PROJECT','设备归属验收项目','MAINTENANCE','2026-01-01','2026-12-31',?,?,?)
+                """, f.tenant(), organization, f.admin(), f.admin(), f.admin());
         Files.writeString(control.resolve("fixture.json"),new ObjectMapper().writeValueAsString(Map.of("code",f.code(),"first",f.first(),"second",f.second(),"unchanged",f.unchanged(),"baseRole",f.baseRole())));
         Files.writeString(control.resolve("ready"),"http://127.0.0.1:"+port);
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForMap("""
-                SELECT status, version, model, handover_recipient, handover_note
+                SELECT status, version, model, project_id, handover_recipient, handover_note
                 FROM res_supplier_asset WHERE tenant_id=? AND id=90004
                 """, f.tenant())).containsEntry("status", "AVAILABLE")
                 .containsEntry("version", 3)
                 .containsEntry("model", "验收型号 V2")
+                .containsEntry("project_id", 90005L)
                 .containsEntry("handover_recipient", "验收接收组")
                 .containsEntry("handover_note", "设备与检验资料已交接");
         assertThat(jdbc.queryForList("""
