@@ -303,8 +303,9 @@ function switchTab(name:string){void router.push(name==='persons'?'/resources/pe
       <el-descriptions-item label="交接说明">{{ assetDetail.handoverNote }}</el-descriptions-item>
     </template>
   </el-descriptions>
-  <template #footer v-if="personDetail && personDetail.status !== 'EXITED'">
-    <el-button type="primary" @click="editPersonProfile">编辑人员资料</el-button>
+  <template #footer v-if="personDetail">
+    <el-button @click="router.push({ path: '/safety/attendance', query: { personId: personDetail.id } })">查看出入记录</el-button>
+    <el-button v-if="personDetail.status !== 'EXITED'" type="primary" @click="editPersonProfile">编辑人员资料</el-button>
   </template>
   <template #footer v-else-if="assetEditable">
     <el-button type="primary" @click="openAssetEdit">编辑车辆设备</el-button>

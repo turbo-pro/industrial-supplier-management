@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
@@ -160,7 +160,11 @@ async function checkOut(row: Attendance) {
   }
 }
 
-onMounted(() => { void load(); });
+watch(() => route.query.personId, id => {
+  query.personId = typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id) ? id : '';
+  query.page = 0;
+  void load();
+}, { immediate: true });
 watch(() => route.query.attendanceId, id => {
   if (typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id)) void openAttendanceDetail(id);
 }, { immediate: true });
@@ -177,6 +181,7 @@ watch(() => route.query.attendanceId, id => {
         <el-form-item label="人员 ID"><el-input v-model="query.personId" clearable /></el-form-item>
         <el-form-item><el-checkbox v-model="query.openOnly">仅看在场</el-checkbox></el-form-item>
         <el-button type="primary" @click="query.page=0;load()">查询</el-button>
+        <el-button @click="query.personId='';query.openOnly=false;query.page=0;load()">重置</el-button>
       </el-form>
     </el-card>
     <el-card shadow="never" class="table-card">

@@ -259,4 +259,14 @@ async page => {
   await attendance.getByRole('button', { name: '查看 人员详情验收 的出入记录', exact: true }).click();
   await attendanceDetail.getByText('作业结束', { exact: true }).waitFor();
 
+  await page.goto(new URL('/resources/persons', page.url()).href);
+  await page.getByRole('button', { name: '查看人员 人员详情验收 的详情', exact: true }).click();
+  const personAttendance = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return url.pathname === '/api/safety/attendance' && url.searchParams.get('personId') === '90002' && r.ok();
+  });
+  await page.getByRole('button', { name: '查看出入记录', exact: true }).click();
+  await personAttendance;
+  await attendance.getByText('已签退', { exact: true }).waitFor();
+
 }
