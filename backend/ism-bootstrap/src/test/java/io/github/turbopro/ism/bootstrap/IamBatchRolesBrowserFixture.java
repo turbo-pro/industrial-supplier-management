@@ -53,11 +53,23 @@ class IamBatchRolesBrowserFixture {
                 """, f.tenant(), organization, f.admin(), f.admin(), f.admin());
         jdbc.update("UPDATE prj_project SET status='ACTIVE' WHERE tenant_id=? AND id=90005", f.tenant());
         jdbc.update("UPDATE res_supplier_person SET project_id=90005 WHERE tenant_id=? AND id=90002", f.tenant());
+        jdbc.update("""
+                INSERT INTO saf_issue(id,tenant_id,organization_id,project_id,supplier_id,issue_no,title,category,severity,
+                    description,discovered_at,deadline,responsible_user_id,created_by,updated_by)
+                VALUES(90006,?,?,90005,90001,'ISSUE-PROOF','整改证据验收','EQUIPMENT','MEDIUM','检查记录',
+                    CURRENT_TIMESTAMP,CURRENT_DATE + INTERVAL 1 DAY,?,?,?)
+                """, f.tenant(), organization, f.admin(), f.admin(), f.admin());
         Files.writeString(control.resolve("fixture.json"),new ObjectMapper().writeValueAsString(Map.of("code",f.code(),"first",f.first(),"second",f.second(),"unchanged",f.unchanged(),"baseRole",f.baseRole())));
         Files.writeString(control.resolve("ready"),"http://127.0.0.1:"+port);
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM saf_issue i JOIN res_file_object f
+                  ON f.tenant_id=i.tenant_id AND f.id=i.rectification_file_id
+                WHERE i.tenant_id=? AND i.id=90006 AND i.status='CLOSED'
+                  AND i.version=2 AND f.status='ACTIVE'
+                """, Long.class, f.tenant())).isOne();
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM saf_site_attendance WHERE tenant_id=? AND person_id=90002
                   AND project_id=90005 AND site_name='验收作业区' AND check_out_at IS NOT NULL AND version=1

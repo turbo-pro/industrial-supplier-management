@@ -275,4 +275,28 @@ async page => {
   await page.getByRole('button', { name: '重置', exact: true }).click();
   await attendance.getByText('已签退', { exact: true }).waitFor();
 
+  await page.goto(new URL('/safety/issues', page.url()).href);
+  const issue = page.getByRole('row').filter({ hasText: 'ISSUE-PROOF' });
+  await issue.getByRole('button', { name: '提交整改', exact: true }).click();
+  const rectification = page.getByRole('dialog', { name: '提交整改', exact: true });
+  await rectification.getByRole('textbox', { name: /整改说明/ }).fill('已安装防护罩');
+  await rectification.getByPlaceholder(/已上传文件 ID/).fill('90999');
+  await rectification.getByRole('button', { name: '提交验收', exact: true }).click();
+  await rectification.getByText('整改附件不存在或不可用', { exact: true }).waitFor();
+  await rectification.locator('input[type=file]').setInputFiles({
+    name: 'rectification-proof.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nRectification proof'),
+  });
+  await rectification.getByText(/rectification-proof.pdf.*上传完成/).waitFor();
+  await rectification.getByRole('button', { name: '提交验收', exact: true }).click();
+  await rectification.waitFor({ state: 'hidden' });
+  await issue.getByText('待验收', { exact: true }).waitFor();
+  const rectificationDownload = page.waitForEvent('download');
+  await issue.getByRole('button', { name: '下载', exact: true }).click();
+  check((await rectificationDownload).suggestedFilename() === 'rectification-proof.pdf', 'Rectification evidence download failed');
+  await issue.getByRole('button', { name: '通过', exact: true }).click();
+  const verifyIssue = page.getByRole('dialog', { name: '验收通过', exact: true });
+  await verifyIssue.getByRole('textbox').fill('现场复查通过');
+  await verifyIssue.getByRole('button', { name: '确定', exact: true }).click();
+  await issue.getByText('已关闭', { exact: true }).waitFor();
+
 }
