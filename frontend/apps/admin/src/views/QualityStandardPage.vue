@@ -18,6 +18,61 @@ const selected = ref<Standard>();
 const detail = ref<Standard>();
 const form = reactive({ code: '', name: '', category: '', requirements: '' });
 let listRequest = 0;
+const matchOpen = ref(false);
+const matchInput = ref('');
+const matchedCategory = ref('');
+const matches = ref<Standard[]>([]);
+const matchError = ref('');
+const matchLoading = ref(false);
+const matchPage = ref(0);
+const matchHasNext = ref(false);
+let matchRequest = 0;
+
+function closeMatches() {
+  matchRequest++;
+  matchOpen.value = false;
+  matchInput.value = '';
+  matchedCategory.value = '';
+  matchLoading.value = false;
+  matchError.value = '';
+  matches.value = [];
+  matchPage.value = 0;
+  matchHasNext.value = false;
+}
+
+async function searchMatches(category: string, target = 0) {
+  const request = ++matchRequest;
+  matchedCategory.value = '';
+  matchError.value = '';
+  matchHasNext.value = false;
+  matches.value = [];
+  const query = category.trim();
+  if (!query) {
+    matchLoading.value = false;
+    matchError.value = '请输入品类名称';
+    return;
+  }
+  matchLoading.value = true;
+  try {
+    const { data, error } = await session.client.GET('/quality/standards/matches', {
+      params: { query: { category: query, page: target } },
+    });
+    if (request !== matchRequest) return;
+    if (!data?.data) {
+      matchError.value = error?.error.message ?? '匹配查询失败，请重试';
+      return;
+    }
+    matchedCategory.value = query;
+    matches.value = data.data.items;
+    matchPage.value = target;
+    matchHasNext.value = data.data.hasNext;
+  } catch {
+    if (request === matchRequest) matchError.value = '匹配查询失败，请重试';
+  } finally {
+    if (request === matchRequest) matchLoading.value = false;
+  }
+}
+
 
 async function load(target = page.value) {
   const request = ++listRequest;
@@ -106,6 +161,7 @@ async function changeVersion(row: Standard, operation: 'publish' | 'revise') {
 }
 
 watch(() => session.accessToken, () => {
+  closeMatches();
   editor.value = false;
   detail.value = undefined;
   rows.value = [];
@@ -119,7 +175,10 @@ onMounted(() => void load());
   <div class="page">
     <div class="page-heading">
       <h1>质量标准</h1>
-      <el-button type="primary" :disabled="saving" @click="openEditor()">新建标准</el-button>
+      <div>
+        <el-button @click="matchOpen = true">匹配预览</el-button>
+        <el-button type="primary" :disabled="saving" @click="openEditor()">新建标准</el-button>
+      </div>
     </div>
     <el-card class="table-card" shadow="never">
       <template v-if="listError">
@@ -151,6 +210,31 @@ onMounted(() => void load());
         <el-button :disabled="loading || !hasNext" @click="load(page + 1)">下一页</el-button>
       </div>
     </el-card>
+    <el-dialog :model-value="matchOpen" title="品类匹配预览" width="min(760px, calc(100vw - 32px))"
+      @update:model-value="closeMatches">
+      <el-form label-position="top" @submit.prevent="searchMatches(matchInput)">
+        <el-form-item label="品类名称" required>
+          <el-input v-model="matchInput" maxlength="120" />
+        </el-form-item>
+        <el-button type="primary" native-type="submit" :loading="matchLoading">查询匹配</el-button>
+      </el-form>
+      <p>每个标准编码只取最新已发布版，再按完整品类名称查找。</p>
+      <p v-if="matchError" role="alert">{{ matchError }}</p>
+      <template v-else-if="matchedCategory">
+        <p role="status">匹配品类：{{ matchedCategory }}</p>
+        <el-table :data="matches" empty-text="该品类暂无适用的已发布标准，请核对品类名称和发布状态">
+          <el-table-column prop="code" label="编码" min-width="130" />
+          <el-table-column prop="name" label="标准名称" min-width="140" />
+          <el-table-column prop="edition" label="版次" width="75" />
+          <el-table-column prop="requirements" label="检验要求" min-width="180" show-overflow-tooltip />
+        </el-table>
+        <div v-if="matchPage || matchHasNext" class="pagination">
+          <el-button :disabled="matchPage === 0" @click="searchMatches(matchedCategory, matchPage - 1)">上一页</el-button>
+          <span>第 {{ matchPage + 1 }} 页</span>
+          <el-button :disabled="!matchHasNext" @click="searchMatches(matchedCategory, matchPage + 1)">下一页</el-button>
+        </div>
+      </template>
+    </el-dialog>
     <el-dialog v-model="editor" :title="selected ? '编辑标准草稿' : '新建质量标准'" width="min(620px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
       <p v-if="formError" role="alert">{{ formError }}</p>

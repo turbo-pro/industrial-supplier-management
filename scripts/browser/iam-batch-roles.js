@@ -422,6 +422,7 @@ async page => {
   const nextStandard = standards.filter({ hasText: '草稿' });
   await nextStandard.getByRole('button', { name: '编辑', exact: true }).click();
   const editStandard = page.getByRole('dialog', { name: '编辑标准草稿', exact: true });
+  await editStandard.getByRole('textbox', { name: /适用品类/ }).fill('精密板材');
   await editStandard.getByRole('textbox', { name: /检验要求/ }).fill('新版增加尺寸检查');
   await editStandard.getByRole('button', { name: '保存草稿', exact: true }).click();
   await editStandard.waitFor({ state: 'hidden' });
@@ -439,6 +440,38 @@ async page => {
     headers: standardHeaders, data: { version: published.version, content: { name: '覆盖', category: '金属板材', requirements: '不可覆盖' } },
   });
   check(locked.status() === 409, 'Published standard must be immutable');
+  const matchDialog = page.getByRole('dialog', { name: '品类匹配预览', exact: true });
+  const openMatch = async () => {
+    await page.getByRole('button', { name: '匹配预览', exact: true }).click();
+    await matchDialog.waitFor();
+  };
+  const matchCategory = async category => {
+    await matchDialog.getByRole('textbox', { name: /品类名称/ }).fill(category);
+    await matchDialog.getByRole('button', { name: '查询匹配', exact: true }).click();
+    await matchDialog.getByRole('status').filter({ hasText: '匹配品类：' + category.trim() }).waitFor();
+  };
+  const noMatch = matchDialog.getByText('该品类暂无适用的已发布标准，请核对品类名称和发布状态', { exact: true });
+  await openMatch();
+  await matchCategory(' 金属板材 ');
+  await matchDialog.getByText('首版检查外观', { exact: true }).waitFor();
+  await matchCategory('精密板材');
+  await noMatch.waitFor();
+  await page.keyboard.press('Escape');
+  await matchDialog.waitFor({ state: 'hidden' });
+  await nextStandard.getByRole('button', { name: '发布', exact: true }).click();
+  await page.getByRole('dialog', { name: '发布质量标准' }).getByRole('button', { name: '确定', exact: true }).click();
+  await nextStandard.waitFor({ state: 'hidden' });
+  await openMatch();
+  await matchCategory('金属板材');
+  await noMatch.waitFor();
+  await matchCategory('精密板材');
+  await matchDialog.getByText('新版增加尺寸检查', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await matchDialog.waitFor({ state: 'hidden' });
+  const deniedMatch = await page.request.get(standardUrl + '/matches?category=' + encodeURIComponent('精密板材'), {
+    headers: { Authorization: `Bearer ${limitedToken}` },
+  });
+  check(deniedMatch.status() === 403, 'Standard matching must enforce view permission');
 
   await page.goto(new URL('/quality/nonconformances', page.url()).href);
   await page.getByRole('button', { name: '登记不符合项', exact: true }).click();

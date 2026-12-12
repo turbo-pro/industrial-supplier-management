@@ -4532,6 +4532,13 @@ paths:
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateQualityStandard' } } } }
       responses: { '200': { description: Quality standard result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityStandardResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/standards/matches:
+    get:
+      operationId: matchQualityStandards
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: category, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }, { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }]
+      responses: { '200': { description: Latest published version per standard code matching the category, content: { application/json: { schema: { $ref: '#/components/schemas/QualityStandardPageResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' } }
   /quality/standards/{id}:
     put:
       operationId: editQualityStandard

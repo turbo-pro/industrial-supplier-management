@@ -16,6 +16,18 @@ public interface QualityStandardMapper extends TenantScopedMapper {
     @Select("SELECT " + FIELDS + " FROM qua_standard_version WHERE tenant_id=#{tenantId} ORDER BY id DESC LIMIT #{limit} OFFSET #{offset}")
     List<Row> list(long tenantId, long offset, int limit);
 
+    @Select("SELECT " + FIELDS + """
+         FROM qua_standard_version q
+         WHERE q.tenant_id=#{tenantId} AND q.category=#{category} AND q.published_at IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM qua_standard_version later
+             WHERE later.tenant_id=#{tenantId} AND later.code=q.code
+               AND later.edition>q.edition AND later.published_at IS NOT NULL
+           )
+         ORDER BY q.code LIMIT #{limit} OFFSET #{offset}
+        """)
+    List<Row> match(long tenantId, String category, long offset, int limit);
+
     @Select("SELECT " + FIELDS + " FROM qua_standard_version WHERE tenant_id=#{tenantId} AND id=#{id}")
     Row get(long tenantId, long id);
 

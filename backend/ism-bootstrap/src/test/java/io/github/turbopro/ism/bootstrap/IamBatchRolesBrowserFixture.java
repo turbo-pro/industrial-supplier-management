@@ -79,7 +79,7 @@ class IamBatchRolesBrowserFixture {
                 SELECT COUNT(*) FROM qua_standard_version
                 WHERE tenant_id=? AND code='STANDARD-E2E'
                   AND ((edition=1 AND published_at IS NOT NULL AND version=1)
-                    OR (edition=2 AND published_at IS NULL AND version=1))
+                    OR (edition=2 AND published_at IS NOT NULL AND version=2 AND category='精密板材'))
                 """, Long.class, f.tenant())).isEqualTo(2);
 
         assertThat(jdbc.queryForObject("""

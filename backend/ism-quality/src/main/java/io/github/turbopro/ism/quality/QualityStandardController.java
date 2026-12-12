@@ -33,6 +33,14 @@ public class QualityStandardController {
         return responses.success(service.list(page));
     }
 
+    @GetMapping("/matches")
+    @RequiresPermission("quality:standard:view")
+    public ApiResponse<QualityStandardService.Page> match(
+            @RequestParam @NotBlank @Size(max = 120) String category,
+            @RequestParam(defaultValue = "0") @Min(0) int page) {
+        return responses.success(service.match(category, page));
+    }
+
     @PostMapping
     @RequiresPermission("quality:standard:manage")
     public ApiResponse<QualityStandardService.View> create(@Valid @RequestBody Create body) {

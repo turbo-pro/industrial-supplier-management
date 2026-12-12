@@ -33,6 +33,15 @@ public class QualityStandardService {
 
     public Page list(int page) {
         var rows = mapper.list(TenantContext.require().tenantId(), (long) page * PAGE_SIZE, PAGE_SIZE + 1);
+        return page(rows);
+    }
+
+    public Page match(String category, int page) {
+        return page(mapper.match(TenantContext.require().tenantId(), category.strip(),
+                (long) page * PAGE_SIZE, PAGE_SIZE + 1));
+    }
+
+    private Page page(List<QualityStandardMapper.Row> rows) {
         return new Page(rows.stream().limit(PAGE_SIZE).map(this::view).toList(), rows.size() > PAGE_SIZE);
     }
 
