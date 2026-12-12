@@ -220,10 +220,15 @@ async function verify(row: Ncr, decision: 'PASS' | 'REJECT') {
       })).value;
     } catch { return; }
     if (token !== session.accessToken) return;
-    const { data, error } = await session.client.POST('/quality/nonconformances/{id}/verification', {
+    const { data, error, response } = await session.client.POST('/quality/nonconformances/{id}/verification', {
       params: { path: { id: row.id } }, body: { decision, comment: comment.trim(), version: row.version },
     });
     if (token !== session.accessToken) return;
+    if (response.status === 409) {
+      ElMessage.warning('该记录已更新，请核对最新状态后再操作');
+      await Promise.all([load(), reviewDetailId.value === row.id ? openReviewDetail(row.id) : undefined]);
+      return;
+    }
     if (!data?.data) { ElMessage.error(error?.error.message ?? '复验未完成，请重新核对'); return; }
     if (reviewDetailId.value === row.id) reviewDetail.value = data.data;
     ElMessage.success(decision === 'PASS' ? '复验通过，已关闭' : '已驳回，重新整改');

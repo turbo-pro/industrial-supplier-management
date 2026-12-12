@@ -472,8 +472,21 @@ async page => {
     'Review detail should show both evidence files');
   await qualityDetail.getByRole('button', { name: '驳回复验', exact: true }).click();
   const rejectedNcr = page.getByRole('dialog', { name: '驳回复验', exact: true });
-  await rejectedNcr.getByRole('textbox').fill('请补充工装复测记录');
+  const qualityUrl = new URL('/api/quality/nonconformances?keyword=NCR-UPLOAD', page.url());
+  const qualityHeaders = { Authorization: `Bearer ${token}` };
+  const qualityList = await page.request.get(qualityUrl.href, { headers: qualityHeaders });
+  check(qualityList.ok(), 'Concurrent verifier must be able to read the NCR');
+  const currentNcr = (await qualityList.json()).data.items.find(item => item.ncrNo === 'NCR-UPLOAD');
+  const externalVerification = await page.request.post(
+    new URL(`/api/quality/nonconformances/${currentNcr.id}/verification`, page.url()).href,
+    { headers: qualityHeaders, data: { decision: 'REJECT', comment: '请补充工装复测记录', version: currentNcr.version } },
+  );
+  check(externalVerification.ok(), 'Concurrent verification must save before the stale submission');
+  await rejectedNcr.getByRole('textbox').fill('过期复验不得覆盖');
+  const staleVerification = page.waitForResponse(response => response.url().endsWith('/verification') && response.status() === 409);
   await rejectedNcr.getByRole('button', { name: '确定', exact: true }).click();
+  await staleVerification;
+  await page.getByText('该记录已更新，请核对最新状态后再操作', { exact: true }).waitFor();
   await qualityDetail.getByText('请补充工装复测记录', { exact: true }).waitFor();
   await qualityDetail.getByRole('button', { name: '提交措施', exact: true }).click();
   await measures.getByText('请补充工装复测记录', { exact: true }).waitFor();

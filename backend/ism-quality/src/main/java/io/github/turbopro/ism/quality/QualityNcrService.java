@@ -97,6 +97,7 @@ public class QualityNcrService {
     @Transactional
     public QualityNcrModels.View verify(long ncrId, QualityNcrModels.Verify command) {
         var before = require(ncrId);
+        if (before.version() != command.version()) throw new ApiException(CommonErrorCode.CONFLICT);
         if (!before.status().equals("PENDING_REVIEW")) throw invalid("当前状态不能复验");
         var identity = TenantContext.require();
         if (mapper.verify(identity.tenantId(), ncrId, command.decision().name(), command.comment().trim(),
