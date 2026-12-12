@@ -29,12 +29,14 @@ const typeNames={MANUFACTURER:'生产商',TRADER:'贸易商',SERVICE_PROVIDER:'�
 async function load(){loading.value=true;const result=await session.client.GET('/suppliers',{params:{query:{keyword:query.keyword||undefined,status:query.status,type:query.type,riskLevel:query.riskLevel,categoryId:query.categoryId,page:query.page,size:query.size}}});loading.value=false;if(!result.data?.data){ElMessage.error('供应商列表加载失败');return;}rows.value=result.data.data.items;total.value=result.data.data.total;}
 const creationFields = ref<InstanceType<typeof SupplierCreationFields>>();
 const coreLabels = ref<Record<string, string>>({});
+let coreLabelRequest = 0;
 
 async function loadCoreLabels() {
-  coreLabels.value = {};
+  const request = ++coreLabelRequest;
+  const token = session.accessToken;
   try {
     const result = await session.client.GET('/suppliers/core-labels');
-    if (result.data?.data) coreLabels.value = result.data.data;
+    if (request === coreLabelRequest && token === session.accessToken) coreLabels.value = result.data?.data ?? {};
   } catch {
     // Default field names remain usable when display metadata cannot be loaded.
   }
@@ -48,7 +50,7 @@ const financeDialog=ref(false),financeBusy=ref(false),finance=ref<components['sc
 async function openFinance(row:Summary){const {data,error}=await session.client.GET('/suppliers/{id}/financial-clearance',{params:{path:{id:row.id}}});if(error){ElMessage.error(error.error.message);return;}financeSupplier.value=row;finance.value=data?.data??null;financeForm.evidenceFileId=data?.data?.record?.evidenceFileId??'';financeForm.statement=data?.data?.record?.statement??'';financeDialog.value=true;}
 async function submitFinance(){if(!financeSupplier.value||!financeForm.evidenceFileId||!financeForm.statement.trim())return;financeBusy.value=true;try{const {data,error}=await session.client.POST('/suppliers/{id}/financial-clearance',{params:{path:{id:financeSupplier.value.id}},body:{...financeForm,version:finance.value?.record?.version??0}});if(error)ElMessage.error(error.error.message);else{finance.value=data?.data??null;ElMessage.success('已提交，须由另一名复核人确认');}}finally{financeBusy.value=false;}}
 async function reviewFinance(decision:'APPROVE'|'REJECT'|'REVOKE'){if(!financeSupplier.value||!finance.value?.record)return;try{const comment=(await ElMessageBox.prompt('请填写复核结论；批准表示人工核验，不代表 ERP 已结清','财务复核',{inputValidator:(value:string)=>!!value.trim()||'结论不能为空'})).value;financeBusy.value=true;const {data,error}=await session.client.POST('/suppliers/{id}/financial-clearance/review',{params:{path:{id:financeSupplier.value.id}},body:{decision,comment,version:finance.value.record.version}});if(error)ElMessage.error(error.error.message);else{finance.value=data?.data??null;ElMessage.success('复核结果已记录');}}catch(e){if(e!=='cancel'&&e!=='close')ElMessage.error('操作失败，请重试');}finally{financeBusy.value=false;}}
-onMounted(async()=>{if(typeof route.query.keyword==='string')query.keyword=route.query.keyword.slice(0,100);await Promise.all([load(),loadCategories()]);const detailId=route.query.supplierId;if(typeof detailId==='string'&&/^[1-9][0-9]{0,18}$/.test(detailId))showDetail(detailId);const id=route.query.exitSupplierId;if(typeof id!=='string'||!/^[1-9][0-9]*$/.test(id))return;
+onMounted(async()=>{if(typeof route.query.keyword==='string')query.keyword=route.query.keyword.slice(0,100);await Promise.all([load(),loadCategories(),loadCoreLabels()]);const detailId=route.query.supplierId;if(typeof detailId==='string'&&/^[1-9][0-9]{0,18}$/.test(detailId))showDetail(detailId);const id=route.query.exitSupplierId;if(typeof id!=='string'||!/^[1-9][0-9]*$/.test(id))return;
   const applicationId=route.query.exitApplicationId;if(typeof applicationId==='string'&&/^[1-9][0-9]*$/.test(applicationId))focusExitApplicationId.value=applicationId;
   const {data,error}=await session.client.GET('/suppliers/{id}',{params:{path:{id}}});
   if(error||!data?.data){ElMessage.error('供应商读取失败或无权访问');return;}
@@ -60,7 +62,7 @@ onMounted(async()=>{if(typeof route.query.keyword==='string')query.keyword=route
   <el-card shadow="never" class="table-card">
     <PersonalTableViews table-key="supplier.master" :defaults="columnDefinitions" @change="tableColumns=$event"/>
     <el-table :key="tableColumns.filter(c=>c.visible).map(c=>c.key+':'+c.width).join('|')" v-loading="loading" :data="rows" stripe>
-      <el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :prop="column.key" :label="columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width">
+      <el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :prop="column.key" :label="coreLabels[column.key] || columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width">
         <template #default="{row}">
           <template v-if="column.key==='name'"><strong>{{row.name}}</strong><el-tag v-if="row.observed" type="warning" size="small" style="margin-left:8px">观察中</el-tag><div class="subtext">{{row.shortName||row.unifiedSocialCreditCode||'—'}}</div></template>
           <template v-else-if="column.key==='type'">{{typeNames[row.type as keyof typeof typeNames]}}</template>
