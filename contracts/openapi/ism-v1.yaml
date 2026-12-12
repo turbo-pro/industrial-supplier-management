@@ -6691,6 +6691,17 @@ components:
     SafetyAttendancePage: { type: object, required: [total, page, size, items], properties: { total: { type: integer, format: int64 }, page: { type: integer }, size: { type: integer }, items: { type: array, items: { $ref: '#/components/schemas/SafetyAttendance' } } } }
     SafetyAttendanceResponse: { allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/SafetyAttendance' } } }] }
     SafetyAttendancePageResponse: { allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/SafetyAttendancePage' } } }] }
+    QualityInspectionItem:
+      type: object
+      required: [name, type, required]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        type: { type: string, enum: [NUMBER, ENUM, TEXT, ATTACHMENT, THIRD_PARTY_REPORT] }
+        required: { type: boolean }
+        sampleSize: { type: integer, minimum: 1, maximum: 1000000, nullable: true }
+        minValue: { type: number, multipleOf: 0.000001, nullable: true }
+        maxValue: { type: number, multipleOf: 0.000001, nullable: true }
+        options: { type: array, maxItems: 20, nullable: true, items: { type: string, minLength: 1, maxLength: 80 } }
     QualityStandardContent:
       type: object
       required: [name, category, requirements]
@@ -6698,6 +6709,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 120 }
         category: { type: string, minLength: 1, maxLength: 120 }
         requirements: { type: string, minLength: 1, maxLength: 4000 }
+        inspectionItems: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/QualityInspectionItem' } }
     CreateQualityStandard:
       type: object
       required: [code, content]

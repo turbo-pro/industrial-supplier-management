@@ -1,5 +1,8 @@
 package io.github.turbopro.ism.quality;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.turbopro.ism.common.api.error.ApiException;
 import io.github.turbopro.ism.common.api.error.CommonErrorCode;
 import io.github.turbopro.ism.common.infrastructure.tenant.TenantContext;
@@ -10,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,18 +21,20 @@ import java.util.Map;
 @Service
 public class QualityStandardService {
     public record View(String id, String code, int edition, String name, String category, String requirements,
-                       int version, LocalDateTime publishedAt) {}
+                       int version, LocalDateTime publishedAt, List<QualityStandardController.InspectionItem> inspectionItems) {}
     public record Page(List<View> items, boolean hasNext) {}
 
     private static final int PAGE_SIZE = 20;
     private final QualityStandardMapper mapper;
     private final OperationIdGenerator ids;
     private final AuditService audit;
+    private final ObjectMapper json;
 
-    public QualityStandardService(QualityStandardMapper mapper, OperationIdGenerator ids, AuditService audit) {
+    public QualityStandardService(QualityStandardMapper mapper, OperationIdGenerator ids, AuditService audit, ObjectMapper json) {
         this.mapper = mapper;
         this.ids = ids;
         this.audit = audit;
+        this.json = json;
     }
 
     public Page list(int page) {
@@ -59,7 +65,7 @@ public class QualityStandardService {
             throw new ApiException(CommonErrorCode.CONFLICT, "仅最新已发布版本可创建下一版草稿");
         }
         return insert(tenantId, source.code(), source.edition() + 1,
-                new QualityStandardController.Content(source.name(), source.category(), source.requirements()));
+                new QualityStandardController.Content(source.name(), source.category(), source.requirements(), items(source)));
     }
 
     @Transactional
@@ -68,7 +74,7 @@ public class QualityStandardService {
         require(tenantId, id);
         var content = command.content();
         if (mapper.edit(tenantId, id, content.name().strip(), content.category().strip(),
-                content.requirements().strip(), command.version()) != 1) {
+                content.requirements().strip(), serializeItems(content.inspectionItems()), command.version()) != 1) {
             throw new ApiException(CommonErrorCode.CONFLICT, "版本已变更或已发布，请刷新后核对");
         }
         return view(require(tenantId, id));
@@ -90,7 +96,7 @@ public class QualityStandardService {
         long id = ids.nextId();
         try {
             mapper.insert(id, tenantId, code, edition, content.name().strip(), content.category().strip(),
-                    content.requirements().strip());
+                    content.requirements().strip(), serializeItems(content.inspectionItems()));
         } catch (DuplicateKeyException exception) {
             throw new ApiException(CommonErrorCode.CONFLICT, "此编码的版本已存在，请刷新后核对");
         }
@@ -110,8 +116,53 @@ public class QualityStandardService {
                 Map.of(), Map.of("code", row.code(), "edition", row.edition()), null, null));
     }
 
+    private String serializeItems(List<QualityStandardController.InspectionItem> items) {
+        if (items == null) return null;
+        var names = new HashSet<String>();
+        for (var item : items) {
+            String name = item.name().strip();
+            if (!names.add(name.toLowerCase(Locale.ROOT))) throw invalidItem(name, "检验项名称重复");
+            boolean hasRange = item.minValue() != null || item.maxValue() != null;
+            if (item.type() == QualityStandardController.ItemType.NUMBER) {
+                if (item.minValue() == null || item.maxValue() == null || item.minValue().compareTo(item.maxValue()) > 0) {
+                    throw invalidItem(name, "请填写有效的数值上下限");
+                }
+            } else if (hasRange) {
+                throw invalidItem(name, "只有数值检验项可以配置上下限");
+            }
+            var options = item.options();
+            if (item.type() == QualityStandardController.ItemType.ENUM) {
+                if (options == null || options.size() < 2 || options.stream().map(String::strip).distinct().count() != options.size()) {
+                    throw invalidItem(name, "请填写至少两个不同的枚举选项");
+                }
+            } else if (options != null && !options.isEmpty()) {
+                throw invalidItem(name, "只有枚举检验项可以配置选项");
+            }
+        }
+        try {
+            return json.writeValueAsString(items.stream().map(item -> new QualityStandardController.InspectionItem(
+                    item.name().strip(), item.type(), item.required(), item.sampleSize(), item.minValue(), item.maxValue(),
+                    item.options() == null ? null : item.options().stream().map(String::strip).toList())).toList());
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot encode quality inspection items", exception);
+        }
+    }
+
+    private List<QualityStandardController.InspectionItem> items(QualityStandardMapper.Row row) {
+        if (row.inspectionItems() == null) return List.of();
+        try {
+            return json.readValue(row.inspectionItems(), new TypeReference<>() {});
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot decode quality inspection items", exception);
+        }
+    }
+
+    private ApiException invalidItem(String name, String reason) {
+        return new ApiException(CommonErrorCode.VALIDATION_FAILED, name + "：" + reason);
+    }
+
     private View view(QualityStandardMapper.Row row) {
         return new View(Long.toString(row.id()), row.code(), row.edition(), row.name(), row.category(),
-                row.requirements(), row.version(), row.publishedAt());
+                row.requirements(), row.version(), row.publishedAt(), items(row));
     }
 }

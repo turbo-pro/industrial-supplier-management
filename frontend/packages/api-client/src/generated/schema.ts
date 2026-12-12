@@ -6974,10 +6974,21 @@ export interface components {
         SafetyAttendancePageResponse: components["schemas"]["SuccessEnvelope"] & {
             data?: components["schemas"]["SafetyAttendancePage"];
         };
+        QualityInspectionItem: {
+            name: string;
+            /** @enum {string} */
+            type: "NUMBER" | "ENUM" | "TEXT" | "ATTACHMENT" | "THIRD_PARTY_REPORT";
+            required: boolean;
+            sampleSize?: number | null;
+            minValue?: number | null;
+            maxValue?: number | null;
+            options?: string[] | null;
+        };
         QualityStandardContent: {
             name: string;
             category: string;
             requirements: string;
+            inspectionItems?: components["schemas"]["QualityInspectionItem"][];
         };
         CreateQualityStandard: {
             code: string;

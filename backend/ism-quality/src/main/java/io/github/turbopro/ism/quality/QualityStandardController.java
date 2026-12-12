@@ -8,12 +8,25 @@ import jakarta.validation.constraints.*;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 @Validated
 @RestController
 @RequestMapping("/api/quality/standards")
 public class QualityStandardController {
+    public enum ItemType { NUMBER, ENUM, TEXT, ATTACHMENT, THIRD_PARTY_REPORT }
+
+    public record InspectionItem(@NotBlank @Size(max = 120) String name,
+                                 @NotNull ItemType type, @NotNull Boolean required,
+                                 @Min(1) @Max(1000000) Integer sampleSize,
+                                 @Digits(integer = 12, fraction = 6) BigDecimal minValue,
+                                 @Digits(integer = 12, fraction = 6) BigDecimal maxValue,
+                                 @Size(max = 20) List<@NotBlank @Size(max = 80) String> options) {}
+
     public record Content(@NotBlank @Size(max = 120) String name, @NotBlank @Size(max = 120) String category,
-                          @NotBlank @Size(max = 4000) String requirements) {}
+                          @NotBlank @Size(max = 4000) String requirements,
+                          @Size(max = 50) List<@NotNull @Valid InspectionItem> inspectionItems) {}
     public record Create(@NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String code,
                          @NotNull @Valid Content content) {}
     public record Edit(@NotNull @Valid Content content, @NotNull @Min(0) Integer version) {}

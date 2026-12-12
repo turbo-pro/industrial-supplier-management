@@ -5,6 +5,16 @@ import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
 type Standard = components['schemas']['QualityStandard'];
+type InspectionItem = components['schemas']['QualityInspectionItem'];
+type ItemDraft = Omit<InspectionItem, 'options'> & { optionText: string };
+const itemTypes: Record<InspectionItem['type'], string> = {
+  NUMBER: '数值', ENUM: '枚举', TEXT: '文本', ATTACHMENT: '附件', THIRD_PARTY_REPORT: '第三方报告',
+};
+const itemDrafts = ref<ItemDraft[]>([]);
+
+function addItem() {
+  itemDrafts.value.push({ name: '', type: 'TEXT', required: true, optionText: '' });
+}
 const session = useSessionStore();
 const rows = ref<Standard[]>([]);
 const page = ref(0);
@@ -99,6 +109,9 @@ function openEditor(row?: Standard) {
   selected.value = row;
   Object.assign(form, { code: row?.code ?? '', name: row?.name ?? '', category: row?.category ?? '',
     requirements: row?.requirements ?? '' });
+  itemDrafts.value = (row?.inspectionItems ?? []).map(({ options, ...item }) => ({
+    ...item, optionText: options?.join('\n') ?? '',
+  }));
   formError.value = '';
   editor.value = true;
 }
@@ -111,15 +124,25 @@ async function save() {
     formError.value = '请完整填写各项，编码仅支持字母、数字、下划线和连字符';
     return;
   }
+  const inspectionItems: InspectionItem[] = itemDrafts.value.map(item => ({
+    name: item.name.trim(), type: item.type, required: item.required, sampleSize: item.sampleSize ?? undefined,
+    minValue: item.type === 'NUMBER' ? item.minValue : undefined,
+    maxValue: item.type === 'NUMBER' ? item.maxValue : undefined,
+    options: item.type === 'ENUM' ? item.optionText.split(/\r?\n/).map(value => value.trim()).filter(Boolean) : undefined,
+  }));
+  if (inspectionItems.some(item => !item.name)) {
+    formError.value = '请填写每个检验项的名称';
+    return;
+  }
   const token = session.accessToken;
   saving.value = true;
   formError.value = '';
   try {
     const result = selected.value
       ? await session.client.PUT('/quality/standards/{id}', {
-        params: { path: { id: selected.value.id } }, body: { content, version: selected.value.version },
+        params: { path: { id: selected.value.id } }, body: { content: { ...content, inspectionItems }, version: selected.value.version },
       })
-      : await session.client.POST('/quality/standards', { body: { code, content } });
+      : await session.client.POST('/quality/standards', { body: { code, content: { ...content, inspectionItems } } });
     if (token !== session.accessToken) return;
     if (!result.data?.data) {
       formError.value = result.error?.error.message ?? '草稿保存失败';
@@ -243,6 +266,34 @@ onMounted(() => void load());
         <el-form-item label="标准名称" required><el-input v-model="form.name" maxlength="120" /></el-form-item>
         <el-form-item label="适用品类" required><el-input v-model="form.category" maxlength="120" /></el-form-item>
         <el-form-item label="检验要求" required><el-input v-model="form.requirements" type="textarea" :rows="5" maxlength="4000" /></el-form-item>
+        <section aria-label="结构化检验项">
+          <h3>检验项</h3>
+          <el-card v-for="(item, index) in itemDrafts" :key="index" shadow="never">
+            <el-form-item :label="`检验项 ${index + 1} 名称`" required>
+              <el-input v-model="item.name" maxlength="120" />
+            </el-form-item>
+            <el-form-item label="检验类型" required>
+              <el-select v-model="item.type">
+                <el-option v-for="(label, type) in itemTypes" :key="type" :label="label" :value="type" />
+              </el-select>
+            </el-form-item>
+            <el-form-item v-if="item.type === 'NUMBER'" label="数值下限" required>
+              <el-input-number v-model="item.minValue" :precision="6" />
+            </el-form-item>
+            <el-form-item v-if="item.type === 'NUMBER'" label="数值上限" required>
+              <el-input-number v-model="item.maxValue" :precision="6" />
+            </el-form-item>
+            <el-form-item v-if="item.type === 'ENUM'" label="枚举选项（每行一项）" required>
+              <el-input v-model="item.optionText" type="textarea" :rows="3" />
+            </el-form-item>
+            <el-form-item label="抽样数量">
+              <el-input-number v-model="item.sampleSize" :min="1" :max="1000000" :precision="0" />
+            </el-form-item>
+            <el-checkbox v-model="item.required">必检</el-checkbox>
+            <el-button link type="danger" :aria-label="`移除检验项 ${index + 1}`" @click="itemDrafts.splice(index, 1)">移除</el-button>
+          </el-card>
+          <el-button :disabled="itemDrafts.length >= 50" @click="addItem">添加检验项</el-button>
+        </section>
       </el-form>
       <template #footer>
         <el-button :disabled="saving" @click="editor = false">取消</el-button>
@@ -258,6 +309,17 @@ onMounted(() => void load());
         <el-descriptions-item label="发布时间">{{ detail.publishedAt?.replace('T', ' ') || '未发布' }}</el-descriptions-item>
         <el-descriptions-item label="检验要求"><span style="white-space: pre-wrap">{{ detail.requirements }}</span></el-descriptions-item>
       </el-descriptions>
+      <section v-if="detail" aria-label="版本检验项">
+        <h3>检验项</h3>
+        <el-empty v-if="!detail.inspectionItems?.length" description="该版本未配置结构化检验项" />
+        <el-descriptions v-for="item in detail.inspectionItems" :key="item.name" :column="1" border>
+          <el-descriptions-item label="名称">{{ item.name }}</el-descriptions-item>
+          <el-descriptions-item label="类型">{{ itemTypes[item.type] }}</el-descriptions-item>
+          <el-descriptions-item label="检验与抽样">{{ item.required ? '必检' : '选检' }} · {{ item.sampleSize ?? '未指定抽样数量' }}</el-descriptions-item>
+          <el-descriptions-item v-if="item.type === 'NUMBER'" label="合格区间">{{ item.minValue }} 至 {{ item.maxValue }}</el-descriptions-item>
+          <el-descriptions-item v-if="item.type === 'ENUM'" label="可选值">{{ item.options?.join('、') }}</el-descriptions-item>
+        </el-descriptions>
+      </section>
     </el-drawer>
   </div>
 </template>

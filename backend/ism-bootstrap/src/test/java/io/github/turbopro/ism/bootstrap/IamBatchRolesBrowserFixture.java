@@ -73,6 +73,14 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForList("""
+                SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(inspection_items, '$[0].maxValue')) AS DECIMAL(18,6))
+                FROM qua_standard_version WHERE tenant_id=? AND code='STANDARD-E2E'
+                  AND JSON_UNQUOTE(JSON_EXTRACT(inspection_items, '$[0].name'))='板材厚度'
+                  AND JSON_UNQUOTE(JSON_EXTRACT(inspection_items, '$[0].sampleSize'))='3'
+                ORDER BY edition
+                """, java.math.BigDecimal.class, f.tenant()))
+                .containsExactly(new java.math.BigDecimal("12.000000"), new java.math.BigDecimal("15.000000"));
+        assertThat(jdbc.queryForList("""
                 SELECT requirements FROM qua_standard_version WHERE tenant_id=? AND code='STANDARD-E2E' ORDER BY edition
                 """, String.class, f.tenant())).containsExactly("首版检查外观", "新版增加尺寸检查");
         assertThat(jdbc.queryForObject("""
