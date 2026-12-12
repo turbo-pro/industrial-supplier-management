@@ -17,6 +17,12 @@ public class WorkflowController {
     @PutMapping("/definitions/{id}") @RequiresPermission("workflow:definition:manage") ApiResponse<WorkflowModels.DefinitionView> update(@PathVariable long id,@Valid @RequestBody WorkflowModels.SaveDefinition command){return responses.success(service.update(id,command));}
     @PostMapping("/definitions/{id}/publish") @RequiresPermission("workflow:definition:manage") ApiResponse<WorkflowModels.DefinitionView> publish(@PathVariable long id,@RequestParam int version){return responses.success(service.publish(id,version));}
     @PostMapping("/instances") @RequiresPermission("workflow:instance:start") ApiResponse<WorkflowModels.InstanceView> start(@Valid @RequestBody WorkflowModels.StartInstance command){return responses.success(service.start(command));}
+    @GetMapping("/instances/my")
+    @RequiresPermission("workflow:instance:start")
+    ApiResponse<List<WorkflowModels.InstanceView>> myInstances() {
+        return responses.success(service.myInstances());
+    }
+
     @GetMapping("/tasks/my") @RequiresPermission("workflow:task:view") ApiResponse<List<WorkflowModels.TaskView>> myTasks(){return responses.success(service.myTasks());}
     @PostMapping("/tasks/{taskId}/claim") @RequiresPermission("workflow:task:operate") ApiResponse<WorkflowModels.TaskView> claim(@PathVariable String taskId){return responses.success(service.claim(taskId));}
     @PostMapping("/tasks/{taskId}/complete") @RequiresPermission("workflow:task:operate") ApiResponse<Void> complete(@PathVariable String taskId,@Valid @RequestBody WorkflowModels.CompleteTask command){service.complete(taskId,command);return responses.success(null);}

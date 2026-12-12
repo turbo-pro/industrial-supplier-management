@@ -3205,6 +3205,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/instances/my": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyWorkflowInstances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/tasks/my": {
         parameters: {
             query?: never;
@@ -7605,6 +7621,8 @@ export interface components {
             assignee?: string;
             /** Format: date-time */
             createdAt: string;
+            businessType?: string | null;
+            businessId?: string | null;
         };
         CompleteWorkflowTask: {
             /** @enum {string} */
@@ -7619,6 +7637,9 @@ export interface components {
         };
         WorkflowInstanceResponse: components["schemas"]["SuccessEnvelope"] & {
             data?: components["schemas"]["WorkflowInstance"];
+        };
+        WorkflowInstanceListResponse: components["schemas"]["SuccessEnvelope"] & {
+            data?: components["schemas"]["WorkflowInstance"][];
         };
         WorkflowTaskResponse: components["schemas"]["SuccessEnvelope"] & {
             data?: components["schemas"]["WorkflowTask"];
@@ -15338,6 +15359,9 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowDefinitionListResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     createWorkflowDefinition: {
@@ -15362,6 +15386,9 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowDefinitionResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     getWorkflowDefinition: {
@@ -15384,6 +15411,9 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowDefinitionResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     updateWorkflowDefinition: {
@@ -15410,6 +15440,9 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowDefinitionResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };
     };
@@ -15435,6 +15468,9 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowDefinitionResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };
     };
@@ -15460,6 +15496,30 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowInstanceResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+        };
+    };
+    listMyWorkflowInstances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest 200 instances started by the current tenant user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInstanceListResponse"];
+                };
+            };
+            403: components["responses"]["ApiFailure"];
         };
     };
     listMyWorkflowTasks: {
@@ -15480,6 +15540,9 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowTaskListResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     claimWorkflowTask: {
@@ -15502,6 +15565,9 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowTaskResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     completeWorkflowTask: {
@@ -15528,6 +15594,9 @@ export interface operations {
                     "application/json": components["schemas"]["EmptyResponse"];
                 };
             };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     listSupplierPurchaseCategories: {

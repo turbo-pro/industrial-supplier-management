@@ -782,4 +782,62 @@ async page => {
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await ncr.waitFor({ state: 'hidden' });
 
+  const workflowNav = page.getByRole('navigation').filter({ hasText: '流程中心' });
+  const definitionsMenu = workflowNav.getByText('流程定义', { exact: true });
+  if (!await definitionsMenu.isVisible()) await workflowNav.getByText('流程中心', { exact: true }).click();
+  await definitionsMenu.click();
+  await page.getByRole('heading', { name: '流程定义', exact: true }).waitFor();
+  await page.getByRole('button', { name: '新建流程', exact: true }).click();
+  const definition = page.getByRole('dialog', { name: '新建流程', exact: true });
+  await definition.getByRole('textbox', { name: /流程编码/ }).fill('supplier_review');
+  await definition.getByRole('textbox', { name: /流程名称/ }).fill('供应商流程验收');
+  await definition.getByRole('textbox', { name: /业务类型/ }).fill('SUPPLIER');
+  await definition.getByRole('button', { name: '载入单节点审批示例', exact: true }).click();
+  await definition.getByRole('button', { name: '保存草稿', exact: true }).click();
+  await definition.waitFor({ state: 'hidden' });
+
+  const flow = page.getByRole('row').filter({ hasText: '供应商流程验收' });
+  const publishWorkflow = async version => {
+    await flow.getByRole('button', { name: '发布', exact: true }).click();
+    await page.getByRole('dialog', { name: '发布流程', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
+    await flow.getByText(`已发布第 ${version} 版`, { exact: true }).waitFor();
+  };
+  const beginWorkflow = async businessId => {
+    await flow.getByRole('button', { name: '发起', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '发起审批', exact: true });
+    await dialog.getByRole('textbox', { name: /业务编号/ }).fill(businessId);
+    await dialog.getByRole('button', { name: '确认发起', exact: true }).click();
+    await page.getByRole('row').filter({ hasText: businessId }).getByText('审批中', { exact: true }).waitFor();
+  };
+  await publishWorkflow(1);
+  await beginWorkflow('WF-DEMO-1');
+  await flow.getByRole('button', { name: '编辑草稿', exact: true }).click();
+  const editFlow = page.getByRole('dialog', { name: '编辑流程草稿', exact: true });
+  const bpmn = editFlow.getByRole('textbox', { name: /BPMN XML/ });
+  await bpmn.fill((await bpmn.inputValue()).replace('人工审批', '人工复核'));
+  await editFlow.getByRole('button', { name: '保存草稿', exact: true }).click();
+  await editFlow.waitFor({ state: 'hidden' });
+  await publishWorkflow(2);
+  await beginWorkflow('WF-DEMO-2');
+  await workflowNav.getByText('我的待办', { exact: true }).click();
+  const actOnTask = async (businessId, title, decision, dialogName) => {
+    const task = page.getByRole('row').filter({ hasText: businessId });
+    await task.getByText(title, { exact: true }).waitFor();
+    await task.getByRole('button', { name: '认领', exact: true }).click();
+    await task.getByRole('button', { name: decision, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: dialogName, exact: true });
+    await dialog.getByRole('textbox').fill('审批联验意见');
+    await dialog.getByRole('button', { name: '确定', exact: true }).click();
+    await task.waitFor({ state: 'hidden' });
+  };
+  await actOnTask('WF-DEMO-1', '人工审批', '通过', '审批通过');
+  await actOnTask('WF-DEMO-2', '人工复核', '驳回', '驳回流程');
+  await definitionsMenu.click();
+  await page.getByRole('row').filter({ hasText: 'WF-DEMO-1' }).getByText('已通过', { exact: true }).waitFor();
+  await page.getByRole('row').filter({ hasText: 'WF-DEMO-2' }).getByText('已驳回', { exact: true }).waitFor();
+  const deniedInstances = await page.request.get(new URL('/api/workflows/instances/my', page.url()).href, {
+    headers: { Authorization: `Bearer ${limitedToken}` },
+  });
+  check(deniedInstances.status() === 403, 'Workflow instance history must require permission');
+
 }

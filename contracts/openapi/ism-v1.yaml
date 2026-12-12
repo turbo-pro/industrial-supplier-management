@@ -3681,54 +3681,60 @@ paths:
       operationId: listWorkflowDefinitions
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
-      responses: { '200': { description: Tenant workflow definitions, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionListResponse' } } } } }
+      responses: { '200': { description: Tenant workflow definitions, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionListResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
     post:
       operationId: createWorkflowDefinition
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SaveWorkflowDefinition' } } } }
-      responses: { '200': { description: Workflow draft created, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } } }
+      responses: { '200': { description: Workflow draft created, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/definitions/{id}:
     get:
       operationId: getWorkflowDefinition
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
-      responses: { '200': { description: Workflow definition, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } } }
+      responses: { '200': { description: Workflow definition, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
     put:
       operationId: updateWorkflowDefinition
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SaveWorkflowDefinition' } } } }
-      responses: { '200': { description: Workflow draft updated, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } }, '409': { $ref: '#/components/responses/ApiFailure' } }
+      responses: { '200': { description: Workflow draft updated, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/definitions/{id}/publish:
     post:
       operationId: publishWorkflowDefinition
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: version, in: query, required: true, schema: { type: integer, minimum: 0 } }]
-      responses: { '200': { description: Immutable workflow version published, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } }, '409': { $ref: '#/components/responses/ApiFailure' } }
+      responses: { '200': { description: Immutable workflow version published, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/instances:
     post:
       operationId: startWorkflowInstance
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StartWorkflowInstance' } } } }
-      responses: { '200': { description: Workflow instance started, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceResponse' } } } } }
+      responses: { '200': { description: Workflow instance started, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
+  /workflows/instances/my:
+    get:
+      operationId: listMyWorkflowInstances
+      tags: [Workflow]
+      security: [{ bearerAuth: [] }]
+      responses: { '200': { description: Latest 200 instances started by the current tenant user, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceListResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/tasks/my:
     get:
       operationId: listMyWorkflowTasks
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
-      responses: { '200': { description: Candidate or assigned active tasks, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowTaskListResponse' } } } } }
+      responses: { '200': { description: Candidate or assigned active tasks, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowTaskListResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/tasks/{taskId}/claim:
     post:
       operationId: claimWorkflowTask
       tags: [Workflow]
       security: [{ bearerAuth: [] }]
       parameters: [{ name: taskId, in: path, required: true, schema: { type: string } }]
-      responses: { '200': { description: Task claimed, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowTaskResponse' } } } } }
+      responses: { '200': { description: Task claimed, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowTaskResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/tasks/{taskId}/complete:
     post:
       operationId: completeWorkflowTask
@@ -3736,7 +3742,7 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters: [{ name: taskId, in: path, required: true, schema: { type: string } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CompleteWorkflowTask' } } } }
-      responses: { '200': { description: Task completed, content: { application/json: { schema: { $ref: '#/components/schemas/EmptyResponse' } } } } }
+      responses: { '200': { description: Task completed, content: { application/json: { schema: { $ref: '#/components/schemas/EmptyResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /supplier-purchase-categories:
     get:
       operationId: listSupplierPurchaseCategories
@@ -7062,6 +7068,8 @@ components:
         name: { type: string }
         assignee: { type: string }
         createdAt: { type: string, format: date-time }
+        businessType: { type: string, nullable: true }
+        businessId: { type: string, nullable: true }
     CompleteWorkflowTask:
       type: object
       required: [decision]
@@ -7074,6 +7082,8 @@ components:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/WorkflowDefinition' } } } }]
     WorkflowInstanceResponse:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/WorkflowInstance' } } }]
+    WorkflowInstanceListResponse:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/WorkflowInstance' } } } }]
     WorkflowTaskResponse:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/WorkflowTask' } } }]
     WorkflowTaskListResponse:

@@ -88,6 +88,11 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForList("""
+                SELECT CONCAT(definition_version, ':', status, ':', result) FROM wf_business_instance
+                WHERE tenant_id=? AND business_id IN ('WF-DEMO-1','WF-DEMO-2') ORDER BY business_id
+                """, String.class, f.tenant())).containsExactly("1:COMPLETED:APPROVED", "2:COMPLETED:REJECTED");
+
+        assertThat(jdbc.queryForList("""
                 SELECT d.status FROM qua_disposition d JOIN qua_acceptance a
                   ON a.tenant_id=d.tenant_id AND a.ncr_id=d.ncr_id
                 WHERE d.tenant_id=? AND a.acceptance_no='QA-FAIL'

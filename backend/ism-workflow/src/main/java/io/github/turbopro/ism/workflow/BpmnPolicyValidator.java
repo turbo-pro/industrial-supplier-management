@@ -12,7 +12,7 @@ import org.xml.sax.InputSource;
 
 @Component
 public class BpmnPolicyValidator {
-    private static final Set<String> ALLOWED=Set.of("definitions","process","startEvent","endEvent","userTask","sequenceFlow","exclusiveGateway","parallelGateway","inclusiveGateway","documentation","conditionExpression","incoming","outgoing");
+    private static final Set<String> ALLOWED=Set.of("definitions","process","startEvent","endEvent","userTask","sequenceFlow","exclusiveGateway","parallelGateway","inclusiveGateway","documentation","incoming","outgoing");
     public void validate(String xml,String expectedProcessId){
         try{
             var factory=DocumentBuilderFactory.newInstance();factory.setNamespaceAware(true);factory.setXIncludeAware(false);factory.setExpandEntityReferences(false);
