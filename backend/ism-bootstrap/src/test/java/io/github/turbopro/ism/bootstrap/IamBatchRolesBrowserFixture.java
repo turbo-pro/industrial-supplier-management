@@ -73,6 +73,12 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForObject("""
+                SELECT responsible_user_id FROM saf_issue WHERE tenant_id=? AND issue_no='ISSUE-NEW-LOCATION'
+                """, Long.class, f.tenant())).isEqualTo(Long.parseLong(f.first()));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM saf_issue WHERE tenant_id=? AND issue_no='ISSUE-INVALID-ASSIGNEE'
+                """, Long.class, f.tenant())).isZero();
+        assertThat(jdbc.queryForObject("""
                 SELECT location FROM saf_issue WHERE tenant_id=? AND issue_no='ISSUE-NEW-LOCATION'
                     AND project_id=90005 AND status='OPEN' AND version=0
                 """, String.class, f.tenant())).isEqualTo("东侧巡检通道");

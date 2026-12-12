@@ -341,6 +341,8 @@ async page => {
   await issueForm.getByRole('combobox', { name: /所属项目/ }).press('ArrowDown');
   await page.getByRole('option', { name: '设备归属验收项目', exact: true }).click();
   await issueForm.getByRole('textbox', { name: '现场位置', exact: true }).fill('东侧巡检通道');
+  await issueForm.getByRole('combobox', { name: /整改责任人/ }).press('ArrowDown');
+  await page.getByRole('option', { name: '账号一（batch-one）', exact: true }).click();
   await issueForm.getByRole('textbox', { name: /隐患描述/ }).fill('应清理通道堆放物');
   const discoveredAt = issueForm.getByPlaceholder('选择发现时间', { exact: true });
   await discoveredAt.fill('2025-01-01 09:00:00');
@@ -352,5 +354,13 @@ async page => {
   await issueForm.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: '查看隐患 ISSUE-NEW-LOCATION 的详情', exact: true }).click();
   await issueDetail.getByText('东侧巡检通道', { exact: true }).waitFor();
+  await issueDetail.getByText('账号一', { exact: true }).waitFor();
+  const invalidAssignee = await page.request.post(new URL('/api/safety/issues', page.url()).href, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { issueNo: 'ISSUE-INVALID-ASSIGNEE', title: '无效责任人验收', projectId: '90005', category: 'BEHAVIOR',
+      severity: 'MEDIUM', description: '验收记录', discoveredAt: '2025-01-01T09:00:00',
+      deadline: '2099-01-01', responsibleUserId: '90999', version: 0 },
+  });
+  check(invalidAssignee.status() === 400, 'Invalid assignee must be rejected');
 
 }

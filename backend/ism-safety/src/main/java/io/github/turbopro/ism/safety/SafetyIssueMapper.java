@@ -29,4 +29,9 @@ import io.github.turbopro.ism.common.infrastructure.tenant.TenantScopedMapper;im
          ORDER BY version DESC LIMIT 20
          """)
  List<SafetyIssueModels.History> history(long tenantId, long issueId, long before);
+ @Select("""
+         SELECT id FROM iam_user WHERE tenant_id=#{tenantId} AND id=#{userId} AND status='ACTIVE' AND deleted=0
+         FOR SHARE
+         """)
+ Long activeResponsibleUser(long tenantId, long userId);
 }
