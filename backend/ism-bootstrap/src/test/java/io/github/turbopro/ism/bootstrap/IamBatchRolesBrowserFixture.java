@@ -68,7 +68,7 @@ class IamBatchRolesBrowserFixture {
                 SELECT COUNT(*) FROM saf_issue i JOIN res_file_object f
                   ON f.tenant_id=i.tenant_id AND f.id=i.rectification_file_id
                 WHERE i.tenant_id=? AND i.id=90006 AND i.status='CLOSED'
-                  AND i.version=2 AND f.status='ACTIVE'
+                  AND i.version=4 AND i.rectification_note='已安装防护罩并复核紧固件' AND f.status='ACTIVE'
                 """, Long.class, f.tenant())).isOne();
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM saf_site_attendance WHERE tenant_id=? AND person_id=90002

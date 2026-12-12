@@ -11,7 +11,7 @@ const rectificationError = ref('');
 const rectification = reactive({ note: '', fileId: '' });
 function rectify(row: Issue) {
   rectificationIssue.value = row;
-  Object.assign(rectification, { note: '', fileId: '' });
+  Object.assign(rectification, { note: row.rectificationNote ?? '', fileId: row.rectificationFileId ?? '' });
   rectificationError.value = '';
   rectificationOpen.value = true;
 }
@@ -22,6 +22,7 @@ async function submitRectification() {
     rectificationError.value = '请填写整改说明并上传或填写有效附件';
     return;
   }
+  const token = session.accessToken;
   rectificationBusy.value = true;
   rectificationError.value = '';
   try {
@@ -29,10 +30,12 @@ async function submitRectification() {
       params: { path: { id: issue.id } },
       body: { note: rectification.note.trim(), fileId: rectification.fileId.trim(), version: issue.version },
     });
+    if (token !== session.accessToken) return;
     if (!data?.data) {
       rectificationError.value = error?.error.message ?? '提交失败，请核对后重试';
       return;
     }
+    if (issueDetail.value?.id === issue.id) issueDetail.value = data.data;
     rectificationOpen.value = false;
     ElMessage.success('整改已提交，等待验收');
     await load();
@@ -44,7 +47,11 @@ async function submitRectification() {
 }
 const issueDetail = ref<Issue>();
 const verifying = ref(false);
-watch(() => session.accessToken, () => { issueDetail.value = undefined; });
+watch(() => session.accessToken, () => {
+  issueDetail.value = undefined;
+  rectificationOpen.value = false;
+  rectificationIssue.value = undefined;
+});
 
 async function verify(row: Issue, decision: 'PASS' | 'REJECT') {
   if (verifying.value) return;
@@ -92,14 +99,19 @@ onMounted(()=>{if(typeof route.query.keyword==='string')q.keyword=route.query.ke
     <el-descriptions-item label="验收意见">{{ issueDetail.verificationComment || '—' }}</el-descriptions-item>
     <el-descriptions-item label="验收时间">{{ issueDetail.verifiedAt?.replace('T', ' ').slice(0, 19) || '—' }}</el-descriptions-item>
   </el-descriptions>
-  <template v-if="issueDetail?.status === 'PENDING_REVIEW'" #footer>
+  <template #footer v-if="issueDetail && issueDetail.status !== 'CLOSED'">
+    <template v-if="issueDetail.status === 'PENDING_REVIEW'">
     <el-button :disabled="verifying" @click="verify(issueDetail, 'REJECT')">驳回整改</el-button>
     <el-button type="primary" :loading="verifying" @click="verify(issueDetail, 'PASS')">验收通过</el-button>
+    </template>
+    <el-button v-else type="primary" @click="rectify(issueDetail)">提交整改</el-button>
   </template>
 </el-drawer>
 <el-dialog v-model="rectificationOpen" title="提交整改" width="min(560px, calc(100vw - 32px))"
   :close-on-click-modal="false" :close-on-press-escape="!rectificationBusy" :show-close="!rectificationBusy">
   <p>{{ rectificationIssue?.issueNo }} · {{ rectificationIssue?.title }}</p>
+  <el-alert v-if="rectificationIssue?.verificationResult === 'REJECT'"
+    title="上次验收未通过" :description="rectificationIssue.verificationComment" type="warning" :closable="false" />
   <el-alert v-if="rectificationError" :title="rectificationError" type="error" :closable="false" />
   <el-form label-position="top" :disabled="rectificationBusy">
     <el-form-item label="整改说明" required><el-input v-model="rectification.note" type="textarea" maxlength="2000" /></el-form-item>
