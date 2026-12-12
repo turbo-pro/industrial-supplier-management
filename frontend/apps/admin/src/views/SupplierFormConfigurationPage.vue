@@ -561,6 +561,18 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
         <h3>{{ previewAction === 'restore' ? '恢复后的字段顺序' : '发布后的字段顺序' }}</h3>
         <p v-if="!previewFields.length">此版本没有扩展字段。</p>
         <ul v-else :aria-label="previewAction === 'restore' ? '恢复字段' : '发布字段'"><li v-for="field in previewFields" :key="field.code">{{ field.group ? field.group + ' / ' : '' }}{{ field.label }}（{{ field.required ? '必填' : '选填' }}）</li></ul>
+        <details v-if="!previewLoading && !previewError && previewFields.length" class="layout-preview">
+          <summary>查看建档表单样式</summary>
+          <el-form label-position="top" aria-label="建档扩展字段预览">
+            <template v-for="(field, index) in previewFields" :key="field.code">
+              <h4 v-if="field.group && field.group !== previewFields[index - 1]?.group">{{ field.group }}</h4>
+              <el-form-item :label="field.label" :required="field.required">
+                <el-input :aria-label="field.label" :type="field.type === 'DATE' ? 'date' : 'text'"
+                  :inputmode="field.type === 'DECIMAL' ? 'decimal' : undefined" disabled />
+              </el-form-item>
+            </template>
+          </el-form>
+        </details>
         <el-alert v-if="error" :title="error" type="error" :closable="false" />
       </div>
       <template #footer>
@@ -572,6 +584,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnloa
 </template>
 
 <style scoped>
+.layout-preview { margin: 16px 0; }
+.layout-preview summary { cursor: pointer; margin-bottom: 12px; }
 .supplier-form { min-width: 0; max-width: 860px; }
 .conflict-recovery .el-button { margin-block: 8px; }
 .preview-scroll {

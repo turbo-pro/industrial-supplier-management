@@ -26,6 +26,15 @@ async page => {
   await page.getByText('草稿已保存。').waitFor();
   await page.getByRole('button', { name: '预览并发布' }).click();
   await page.getByRole('dialog').getByText('服务区域（必填）').waitFor();
+  await page.getByText('查看建档表单样式', { exact: true }).click();
+  const layoutPreview = page.getByRole('form', { name: '建档扩展字段预览' });
+  await layoutPreview.getByRole('heading', { name: '服务信息', exact: true }).waitFor();
+  if (!(await layoutPreview.getByLabel('服务区域', { exact: true }).isDisabled())) {
+    throw new Error('Publishing preview must be read-only');
+  }
+  if ((await layoutPreview.getByLabel('复核日期', { exact: true }).getAttribute('type')) !== 'date') {
+    throw new Error('Publishing preview must display the configured date control');
+  }
   await page.getByRole('button', { name: '确认发布' }).click();
   await page.getByText('字段版本已发布。').waitFor();
   const firstRevisionLabel = page.getByText(/当前发布版本：\d+/);
