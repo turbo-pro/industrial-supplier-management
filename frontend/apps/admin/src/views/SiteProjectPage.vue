@@ -40,12 +40,12 @@ const preferenceMessage = ref('');
 const preferenceError = ref('');
 let preferenceAttempt: { key: string; body: components['schemas']['SaveSitePreference'] } | undefined;
 
-async function saveCurrentPreference() {
+async function saveCurrentPreference(siteId: string | null) {
   if (!context.value || !preferenceState.value?.canManage || savingPreference.value) return;
   const accessToken = session.accessToken;
   preferenceAttempt ??= {
     key: crypto.randomUUID(),
-    body: { siteId: context.value.site.id, version: preferenceState.value.version },
+    body: { siteId, version: preferenceState.value.version },
   };
   savingPreference.value = true;
   preferenceMessage.value = '';
@@ -59,7 +59,7 @@ async function saveCurrentPreference() {
     if (result.data?.data) {
       preferenceState.value = result.data.data;
       preferenceAttempt = undefined;
-      preferenceMessage.value = '个人首选场站已保存';
+      preferenceMessage.value = siteId === null ? '已取消个人首选场站' : '个人首选场站已保存';
       return;
     }
     preferenceError.value = result.error?.error.message ?? '保存结果尚未确认，请重试';
@@ -203,9 +203,13 @@ onMounted(()=>{void sites(0,true);});onBeforeUnmount(()=>{mounted=false;clear();
  <p v-if="!options.length&&!optionError&&!loadingSites">没有可选场站时，请联系管理员核对组织归属和场站权限。</p>
  <el-pagination v-if="siteTotal>20" :current-page="sitePage+1" :total="siteTotal" :page-size="20" layout="prev, next" :disabled="busy||saving" @current-change="sites($event-1)"/>
  </template>
- <p v-if="context" role="status">当前场站：{{context.site.name}}（{{context.site.code}}）<span v-if="preferenceState?.preferredSite?.id === context.site.id || context.selectionReason === 'PREFERRED'"> · 个人首选</span></p>
- <el-button v-if="context && !singleSite && preferenceState?.canManage && preferenceState.preferredSite?.id !== context.site.id"
-   :disabled="busy || saving" :loading="savingPreference" @click="saveCurrentPreference">设为个人首选</el-button>
+ <p v-if="context" role="status">当前场站：{{context.site.name}}（{{context.site.code}}）<span v-if="preferenceState?.preferredSite?.id === context.site.id"> · 个人首选</span></p>
+ <template v-if="context && !singleSite && preferenceState?.canManage">
+   <el-button v-if="preferenceState.preferredSite?.id === context.site.id"
+     :disabled="busy || saving" :loading="savingPreference" @click="saveCurrentPreference(null)">取消个人首选</el-button>
+   <el-button v-else :disabled="busy || saving" :loading="savingPreference"
+     @click="saveCurrentPreference(context.site.id)">设为个人首选</el-button>
+ </template>
  <p v-if="preferenceMessage" role="status">{{ preferenceMessage }}</p>
  <p v-if="preferenceError" role="alert" class="form-error">{{ preferenceError }}</p>
  </el-card>

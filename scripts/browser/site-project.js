@@ -34,6 +34,16 @@ async page => {
  await management.getByText('个人首选场站已保存', { exact: true }).waitFor();
  await management.reload();
  await management.getByText('当前场站：第一工厂（MAIN_SITE） · 个人首选', { exact: true }).waitFor();
+ await management.getByRole('button', { name: '取消个人首选', exact: true }).click();
+ await management.getByText('已取消个人首选场站', { exact: true }).waitFor();
+ await management.getByText('当前场站：第一工厂（MAIN_SITE）', { exact: true }).waitFor();
+ await management.getByText('BROWSER-SITE', { exact: true }).waitFor();
+ await management.reload();
+ await management.getByRole('button', { name: '进入最近场站 第一工厂', exact: true }).waitFor();
+ if (await management.getByText('当前场站：第一工厂（MAIN_SITE）', { exact: true }).count()) {
+   throw new Error('Cleared preference still triggers automatic entry');
+ }
+ await management.getByRole('button', { name: '进入最近场站 第一工厂', exact: true }).click();
  await management.getByText('BROWSER-SITE', { exact: true }).waitFor();
  await management.getByRole('button', { name: '进入场站', exact: true }).waitFor();
  await management.goto(base+'/system/sites');

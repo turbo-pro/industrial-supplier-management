@@ -47,7 +47,9 @@ class SiteProjectBrowserFixture extends SiteProjectSupport {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND object_id=? AND action='ORGANIZATION_DISABLE'",
                 Integer.class,f.tenant(),f.second())).isOne();
         assertThat(jdbc.queryForObject("SELECT organization_id FROM sup_supplier WHERE id=?",Long.class,supplier)).isEqualTo(f.headquarters());assertThat(jdbc.queryForObject("SELECT preferred_site_id FROM iam_user_site_preference WHERE tenant_id=?",
-                Long.class, f.tenant())).isEqualTo(f.first());
+                Long.class, f.tenant())).isNull();
+        assertThat(jdbc.queryForObject("SELECT version FROM iam_user_site_preference WHERE tenant_id=?",
+                Integer.class, f.tenant())).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action IN ('PROJECT_CREATE','PROJECT_STATUS')",Integer.class,f.tenant())).isEqualTo(2);
     }
 }
