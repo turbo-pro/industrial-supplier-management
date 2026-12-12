@@ -22,6 +22,12 @@ async page => {
   await page.getByRole('textbox', { name: '显示名称 2' }).fill('复核日期');
   await page.getByRole('combobox', { name: '字段类型 2' }).press('ArrowDown');
   await page.getByRole('option', { name: '日期', exact: true }).click();
+  await page.getByText('预览未保存布局', { exact: true }).click();
+  const draftLayout = page.getByRole('form', { name: '建档扩展字段预览' });
+  await draftLayout.getByRole('heading', { name: '服务信息', exact: true }).waitFor();
+  await page.getByRole('textbox', { name: '显示名称 1' }).fill('服务区域草稿');
+  await draftLayout.getByLabel('服务区域草稿', { exact: true }).waitFor();
+  await page.getByRole('textbox', { name: '显示名称 1' }).fill('服务区域');
   await page.getByRole('button', { name: '保存草稿' }).click();
   await page.getByText('草稿已保存。').waitFor();
   await page.getByRole('button', { name: '预览并发布' }).click();
