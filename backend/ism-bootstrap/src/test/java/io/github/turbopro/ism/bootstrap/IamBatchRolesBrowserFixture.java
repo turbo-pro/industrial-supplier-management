@@ -51,11 +51,17 @@ class IamBatchRolesBrowserFixture {
                     planned_start_date,planned_end_date,manager_id,created_by,updated_by)
                 VALUES(90005,?,?,90001,'ASSET-PROJECT','设备归属验收项目','MAINTENANCE','2026-01-01','2026-12-31',?,?,?)
                 """, f.tenant(), organization, f.admin(), f.admin(), f.admin());
+        jdbc.update("UPDATE prj_project SET status='ACTIVE' WHERE tenant_id=? AND id=90005", f.tenant());
+        jdbc.update("UPDATE res_supplier_person SET project_id=90005 WHERE tenant_id=? AND id=90002", f.tenant());
         Files.writeString(control.resolve("fixture.json"),new ObjectMapper().writeValueAsString(Map.of("code",f.code(),"first",f.first(),"second",f.second(),"unchanged",f.unchanged(),"baseRole",f.baseRole())));
         Files.writeString(control.resolve("ready"),"http://127.0.0.1:"+port);
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM saf_site_attendance WHERE tenant_id=? AND person_id=90002
+                  AND project_id=90005 AND site_name='验收作业区' AND check_out_at IS NOT NULL AND version=1
+                """, Long.class, f.tenant())).isOne();
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM saf_person_credential c
                 JOIN res_file_object f ON f.tenant_id=c.tenant_id AND f.id=c.file_id
@@ -65,7 +71,7 @@ class IamBatchRolesBrowserFixture {
         assertThat(jdbc.queryForMap("""
                 SELECT job_title, version, id_number_hash, id_number_masked
                 FROM res_supplier_person WHERE tenant_id=? AND id=90002
-                """, f.tenant())).containsEntry("job_title", "安全巡检员").containsEntry("version", 1)
+                """, f.tenant())).containsEntry("job_title", "安全巡检员").containsEntry("version", 2)
                 .containsEntry("id_number_hash", "a".repeat(64)).containsEntry("id_number_masked", "**************1234");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action='PERSON_PROFILE_UPDATE' AND object_id=90002

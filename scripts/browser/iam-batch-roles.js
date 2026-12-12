@@ -230,4 +230,25 @@ async page => {
   await page.getByRole('button', { name: '重置', exact: true }).click();
   await page.getByText('人员详情验收：凭证满足入场条件', { exact: true }).waitFor({ state: 'hidden' });
 
+  await page.goto(new URL('/resources/persons', page.url()).href);
+  const personRow = page.getByRole('row').filter({ hasText: 'PERSON-DETAIL' });
+  await personRow.getByRole('button', { name: '启用', exact: true }).click();
+  await page.getByRole('dialog', { name: '状态确认', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
+  await personRow.getByText('在场', { exact: true }).waitFor();
+  await page.goto(new URL('/safety/attendance', page.url()).href);
+  await page.getByRole('button', { name: '人员签到', exact: true }).click();
+  const checkInDialog = page.getByRole('dialog', { name: '人员签到', exact: true });
+  await checkInDialog.getByRole('combobox', { name: /人员/ }).fill('PERSON-DETAIL');
+  await page.getByRole('option', { name: '人员详情验收 · PERSON-DETAIL', exact: true }).click();
+  await checkInDialog.getByText(/培训：有效/).waitFor();
+  await checkInDialog.getByRole('textbox', { name: /现场位置/ }).fill('验收作业区');
+  await checkInDialog.getByRole('button', { name: '签到', exact: true }).click();
+  await checkInDialog.waitFor({ state: 'hidden' });
+  const attendance = page.getByRole('row').filter({ hasText: '验收作业区' });
+  await attendance.getByRole('button', { name: '签退', exact: true }).click();
+  const checkOut = page.getByRole('dialog', { name: '签退 人员详情验收', exact: true });
+  await checkOut.getByRole('textbox').fill('作业结束');
+  await checkOut.getByRole('button', { name: '确定', exact: true }).click();
+  await attendance.getByText('已签退', { exact: true }).waitFor();
+
 }

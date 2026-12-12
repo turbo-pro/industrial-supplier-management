@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
@@ -19,6 +19,38 @@ const persons = ref<Person[]>([]);
 const total = ref(0);
 const query = reactive({ personId: '', openOnly: false, page: 0, size: 20 });
 const form = reactive({ personId: '', siteName: '' });
+const credentialCheck = ref<components['schemas']['SafetyEligibility']>();
+const credentialChecking = ref(false);
+const credentialCheckError = ref('');
+let credentialRequest = 0;
+async function checkCredentials() {
+  const request = ++credentialRequest;
+  const personId = form.personId;
+  const token = session.accessToken;
+  credentialCheck.value = undefined;
+  credentialCheckError.value = '';
+  credentialChecking.value = !!personId && dialog.value;
+  if (!credentialChecking.value) return;
+  try {
+    const { data, error } = await session.client.GET('/safety/persons/{personId}/eligibility', {
+      params: { path: { personId } },
+    });
+    if (request !== credentialRequest || token !== session.accessToken) return;
+    if (data?.data) credentialCheck.value = data.data;
+    else credentialCheckError.value = error?.error.message ?? '凭证读取失败，请重试';
+  } catch {
+    if (request === credentialRequest) credentialCheckError.value = '凭证读取失败，请重试';
+  } finally {
+    if (request === credentialRequest) credentialChecking.value = false;
+  }
+}
+watch(() => [dialog.value, form.personId], () => { void checkCredentials(); });
+watch(() => session.accessToken, () => {
+  dialog.value = false;
+  form.personId = '';
+  void checkCredentials();
+});
+
 const columnDefinitions = [{ key: 'personName', label: '人员', required: true, width: 190 }, { key: 'supplierName', label: '供应商', required: false, width: 180 },
   { key: 'projectName', label: '项目', required: false, width: 180 }, { key: 'siteName', label: '现场位置', required: true, width: 160 },
   { key: 'checkInAt', label: '签到时间', required: false, width: 190 }, { key: 'checkOutAt', label: '签退时间', required: false, width: 190 },
@@ -52,6 +84,7 @@ async function open() {
 }
 
 async function checkIn() {
+  if (saving.value) return;
   if (!form.personId || !form.siteName.trim()) { ElMessage.warning('请选择人员并填写现场位置'); return; }
   saving.value = true;
   try {
@@ -110,12 +143,23 @@ onMounted(async () => {
       </el-table>
       <div class="pagination"><el-pagination :current-page="query.page+1" :total="total" :page-size="query.size" layout="total, prev, pager, next" @current-change="(page: number) => {query.page=page-1;load()}" /></div>
     </el-card>
-    <el-dialog v-model="dialog" title="人员签到" width="540px">
-      <el-form label-position="top">
+    <el-dialog v-model="dialog" title="人员签到" width="min(540px, calc(100vw - 32px))"
+      :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+      <el-form label-position="top" :disabled="saving">
         <el-form-item label="人员 *"><el-select v-model="form.personId" filterable remote :remote-method="searchPersons" style="width:100%" placeholder="搜索人员编号或姓名"><el-option v-for="p in persons" :key="p.id" :label="`${p.name} · ${p.code}`" :value="p.id" /></el-select></el-form-item>
+        <p v-if="credentialChecking" role="status">正在核对培训和作业凭证…</p>
+        <div v-else-if="credentialCheckError">
+          <el-alert :title="credentialCheckError" type="warning" :closable="false" />
+          <el-button link type="primary" @click="checkCredentials">重试凭证核对</el-button>
+        </div>
+        <el-alert v-else-if="credentialCheck" :type="credentialCheck.trainingValid && credentialCheck.specialWorkValid ? 'success' : 'warning'"
+          title="签到前凭证核对" :closable="false">
+          培训：{{ credentialCheck.trainingValid ? '有效' : '缺失或失效' }}；
+          特种作业：{{ credentialCheck.specialWorkValid ? '符合要求' : '缺失或失效' }}。签到结果以提交时校验为准。
+        </el-alert>
         <el-form-item label="现场位置 *"><el-input v-model="form.siteName" maxlength="200" /></el-form-item>
       </el-form>
-      <template #footer><el-button @click="dialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="checkIn">签到</el-button></template>
+      <template #footer><el-button :disabled="saving" @click="dialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="checkIn">签到</el-button></template>
     </el-dialog>
     <el-drawer :model-value="!!selectedAttendance" title="现场出入记录" size="480px" @close="selectedAttendance=null">
       <template v-if="selectedAttendance">
