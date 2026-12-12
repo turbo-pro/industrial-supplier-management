@@ -3957,7 +3957,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["updateSupplierPersonProfile"];
         trace?: never;
     };
     "/resources/persons/{id}/status": {
@@ -16925,6 +16925,42 @@ export interface operations {
                     "application/json": components["schemas"]["PersonResponse"];
                 };
             };
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    updateSupplierPersonProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    jobTitle?: string;
+                    tradeType?: string;
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated supplier person profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            401: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };
     };

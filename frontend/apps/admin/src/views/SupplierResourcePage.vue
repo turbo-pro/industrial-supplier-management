@@ -14,6 +14,58 @@ const availableProjects=computed(()=>projects.value.filter(x=>x.supplierId===(ta
 let requestVersion=0;
 const detailId = ref<string>();
 const personDetail = ref<Person>();
+const editingPersonProfile = ref(false);
+const savingPersonProfile = ref(false);
+const personProfileConflict = ref(false);
+const personProfileError = ref('');
+const personProfile = reactive({ name: '', jobTitle: '', tradeType: '' });
+
+function editPersonProfile() {
+  const person = personDetail.value;
+  if (!person || person.status === 'EXITED') return;
+  Object.assign(personProfile, { name: person.name, jobTitle: person.jobTitle ?? '', tradeType: person.tradeType ?? '' });
+  personProfileError.value = '';
+  personProfileConflict.value = false;
+  editingPersonProfile.value = true;
+}
+
+async function savePersonProfile() {
+  const person = personDetail.value;
+  if (!person || savingPersonProfile.value || personProfileConflict.value) return;
+  if (!personProfile.name.trim()) {
+    personProfileError.value = '请填写姓名';
+    return;
+  }
+  savingPersonProfile.value = true;
+  personProfileError.value = '';
+  try {
+    const { data, error, response } = await session.client.PATCH('/resources/persons/{id}', {
+      params: { path: { id: person.id } },
+      body: { name: personProfile.name.trim(), jobTitle: personProfile.jobTitle.trim(),
+        tradeType: personProfile.tradeType.trim(), version: person.version },
+    });
+    if (personDetail.value !== person || !editingPersonProfile.value) return;
+    if (!data?.data) {
+      personProfileConflict.value = response.status === 409;
+      personProfileError.value = personProfileConflict.value
+        ? '资料版本或状态已变化。当前输入已保留，请核对后重新打开人员详情。'
+        : error?.error.message ?? '人员资料保存失败，请重试';
+      return;
+    }
+    personDetail.value = data.data;
+    editingPersonProfile.value = false;
+    await load();
+    ElMessage.success('人员资料已更新');
+  } catch {
+    if (personDetail.value === person) {
+      personProfileConflict.value = true;
+      personProfileError.value = '保存结果暂未确认，请重新打开详情核对。';
+    }
+  } finally {
+    savingPersonProfile.value = false;
+  }
+}
+
 const assetDetail = ref<Asset>();
 const detailTitle = computed(() => tab.value === 'persons' ? '人员详情' : '车辆设备详情');
 const assetEditing = ref<Asset>();
@@ -149,6 +201,7 @@ let detailRequest = 0;
 function closeDetail() {
   detailRequest++;
   detailId.value = undefined;
+  editingPersonProfile.value = false;
   personDetail.value = undefined;
   assetDetail.value = undefined;
 }
@@ -250,10 +303,26 @@ function switchTab(name:string){void router.push(name==='persons'?'/resources/pe
       <el-descriptions-item label="交接说明">{{ assetDetail.handoverNote }}</el-descriptions-item>
     </template>
   </el-descriptions>
-  <template #footer v-if="assetEditable">
+  <template #footer v-if="personDetail && personDetail.status !== 'EXITED'">
+    <el-button type="primary" @click="editPersonProfile">编辑人员资料</el-button>
+  </template>
+  <template #footer v-else-if="assetEditable">
     <el-button type="primary" @click="openAssetEdit">编辑车辆设备</el-button>
   </template>
 </el-drawer>
+<el-dialog v-model="editingPersonProfile" title="编辑人员资料" width="min(480px, calc(100vw - 32px))"
+  :close-on-click-modal="false" :close-on-press-escape="!savingPersonProfile" :show-close="!savingPersonProfile">
+  <el-alert v-if="personProfileError" :title="personProfileError" type="error" :closable="false" />
+  <el-form label-position="top" :disabled="savingPersonProfile" @submit.prevent="savePersonProfile">
+    <el-form-item label="姓名" required><el-input v-model="personProfile.name" maxlength="100" /></el-form-item>
+    <el-form-item label="岗位"><el-input v-model="personProfile.jobTitle" maxlength="100" /></el-form-item>
+    <el-form-item label="工种"><el-input v-model="personProfile.tradeType" maxlength="100" /></el-form-item>
+  </el-form>
+  <template #footer>
+    <el-button :disabled="savingPersonProfile" @click="editingPersonProfile = false">取消</el-button>
+    <el-button type="primary" :disabled="personProfileConflict" :loading="savingPersonProfile" @click="savePersonProfile">保存人员资料</el-button>
+  </template>
+</el-dialog>
 <el-dialog v-model="dialog" :title="tab==='persons'?'登记供应商人员':assetEditing?'编辑车辆设备':'登记车辆设备'"
   width="min(720px, calc(100vw - 32px))" :close-on-click-modal="!savingAsset" :close-on-press-escape="!savingAsset"
   :show-close="!savingAsset" @closed="assetEditing = undefined"><el-form v-if="tab==='persons'" label-position="top"><el-row :gutter="18"><el-col :span="12"><el-form-item label="人员编码 *"><el-input v-model="personForm.code"/></el-form-item></el-col><el-col :span="12"><el-form-item label="姓名 *"><el-input v-model="personForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="personForm.supplierId" filterable style="width:100%"><el-option v-for="s in suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="personForm.projectId" clearable style="width:100%"><el-option v-for="p in availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="证件类型"><el-select v-model="personForm.idType"><el-option label="居民身份证" value="NATIONAL_ID"/><el-option label="护照" value="PASSPORT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col><el-col :span="16"><el-form-item label="证件号码 *"><el-input v-model="personForm.idNumber"/></el-form-item></el-col><el-col :span="8"><el-form-item label="手机"><el-input v-model="personForm.mobile"/></el-form-item></el-col><el-col :span="8"><el-form-item label="岗位"><el-input v-model="personForm.jobTitle"/></el-form-item></el-col><el-col :span="8"><el-form-item label="工种"><el-input v-model="personForm.tradeType"/></el-form-item></el-col><el-col :span="12"><el-form-item label="特种作业类型"><el-select v-model="personForm.specialWorkType" clearable placeholder="普通岗位无需选择" style="width:100%"><el-option label="电工作业" value="ELECTRICAL"/><el-option label="焊接作业" value="WELDING"/><el-option label="高处作业" value="WORK_AT_HEIGHT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col></el-row></el-form><el-form v-else label-position="top" :disabled="savingAsset">

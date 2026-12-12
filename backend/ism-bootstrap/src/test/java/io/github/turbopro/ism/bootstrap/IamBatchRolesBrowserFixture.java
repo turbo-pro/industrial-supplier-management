@@ -57,6 +57,14 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForMap("""
+                SELECT job_title, version, id_number_hash, id_number_masked
+                FROM res_supplier_person WHERE tenant_id=? AND id=90002
+                """, f.tenant())).containsEntry("job_title", "安全巡检员").containsEntry("version", 1)
+                .containsEntry("id_number_hash", "a".repeat(64)).containsEntry("id_number_masked", "**************1234");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys_audit_event WHERE tenant_id=? AND action='PERSON_PROFILE_UPDATE' AND object_id=90002
+                """, Long.class, f.tenant())).isOne();
+        assertThat(jdbc.queryForMap("""
                 SELECT status, version, model, project_id, handover_recipient, handover_note
                 FROM res_supplier_asset WHERE tenant_id=? AND id=90004
                 """, f.tenant())).containsEntry("status", "AVAILABLE")

@@ -4302,6 +4302,30 @@ paths:
         '401': { $ref: '#/components/responses/ApiFailure' }
         '403': { $ref: '#/components/responses/ApiFailure' }
         '404': { $ref: '#/components/responses/ApiFailure' }
+    patch:
+      operationId: updateSupplierPersonProfile
+      tags: [SupplierResource]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, version]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                jobTitle: { type: string, maxLength: 100 }
+                tradeType: { type: string, maxLength: 100 }
+                version: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: Updated supplier person profile, content: { application/json: { schema: { $ref: '#/components/schemas/PersonResponse' } } } }
+        '400': { $ref: '#/components/responses/ApiFailure' }
+        '401': { $ref: '#/components/responses/ApiFailure' }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '404': { $ref: '#/components/responses/ApiFailure' }
+        '409': { $ref: '#/components/responses/ApiFailure' }
     put:
       operationId: updateSupplierPerson
       tags: [SupplierResource]

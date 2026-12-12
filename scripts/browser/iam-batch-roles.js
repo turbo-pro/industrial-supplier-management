@@ -84,6 +84,18 @@ async page => {
   const personDetail = page.getByRole('dialog', { name: '人员详情', exact: true });
   await personDetail.getByText('**************1234', { exact: true }).waitFor();
   await personDetail.getByText('巡检员', { exact: true }).waitFor();
+  await personDetail.getByRole('button', { name: '编辑人员资料', exact: true }).click();
+  const personEditor = page.getByRole('dialog', { name: '编辑人员资料', exact: true });
+  check(!(await personEditor.getByRole('textbox', { name: /证件/ }).count()), 'Profile editing must not request identity documents');
+  await personEditor.getByRole('textbox', { name: '岗位', exact: true }).fill('安全巡检员');
+  await personEditor.getByRole('button', { name: '保存人员资料', exact: true }).click();
+  await personEditor.waitFor({ state: 'hidden' });
+  await personDetail.getByText('安全巡检员', { exact: true }).waitFor();
+  const stalePerson = await page.request.patch(new URL('/api/resources/persons/90002', page.url()).href, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { name: '不应写入的名称', version: 0 },
+  });
+  check(stalePerson.status() === 409, 'Stale personnel update must be rejected');
   const missing = await page.request.get(new URL('/api/resources/persons/90003', page.url()).href, {
     headers: { Authorization: `Bearer ${token}` },
   });

@@ -8,6 +8,9 @@ public final class SupplierResourceModels {
  public enum AssetType{VEHICLE,EQUIPMENT,TOOL} public enum AssetStatus{PENDING,AVAILABLE,IN_USE,MAINTENANCE,RETIRED}
  public record SavePerson(@NotBlank @Pattern(regexp="[A-Z0-9][A-Z0-9_-]{1,63}") String code,@NotBlank @Size(max=100) String name,@NotBlank String supplierId,String projectId,@NotNull IdType idType,@NotBlank @Size(max=64) String idNumber,@Pattern(regexp="^$|^[0-9+() -]{6,32}$") String mobile,@Size(max=100) String jobTitle,@Size(max=100) String tradeType,SpecialWorkType specialWorkType,LocalDate entryDate,@NotNull @PositiveOrZero Integer version){}
  public record PersonStatusCommand(@NotNull PersonStatus status,@Size(max=500) String reason,@NotNull @PositiveOrZero Integer version){}
+ public record UpdatePersonProfile(
+         @NotBlank @Size(max=100) String name, @Size(max=100) String jobTitle,
+         @Size(max=100) String tradeType, @NotNull @PositiveOrZero Integer version) {}
  public record PersonRow(long id,long organizationId,long supplierId,Long projectId,String supplierCode,String supplierName,String projectCode,String personCode,String personName,String idType,String idNumberMasked,String mobile,String jobTitle,String tradeType,String specialWorkType,LocalDate entryDate,LocalDate exitDate,String status,String statusReason,long createdBy,int version,LocalDateTime updatedAt){}
  public record PersonView(String id,String organizationId,String supplierId,String projectId,String supplierCode,String supplierName,String projectCode,String code,String name,IdType idType,String idNumberMasked,String mobile,String jobTitle,String tradeType,SpecialWorkType specialWorkType,LocalDate entryDate,LocalDate exitDate,PersonStatus status,String statusReason,int version,LocalDateTime updatedAt){}
  public record PersonPage(long total,int page,int size,List<PersonView> items){}

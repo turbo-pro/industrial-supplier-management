@@ -10,6 +10,12 @@ import io.github.turbopro.ism.common.api.ApiResponse;import io.github.turbopro.i
  }
  @PostMapping("/persons")@RequiresPermission("resource:person:manage")ApiResponse<SupplierResourceModels.PersonView>createPerson(@Valid@RequestBody SupplierResourceModels.SavePerson c){return responses.success(service.createPerson(c));}
  @PutMapping("/persons/{id}")@RequiresPermission("resource:person:manage")ApiResponse<SupplierResourceModels.PersonView>updatePerson(@PathVariable long id,@Valid@RequestBody SupplierResourceModels.SavePerson c){return responses.success(service.updatePerson(id,c));}
+ @PatchMapping("/persons/{id}")
+ @RequiresPermission("resource:person:manage")
+ ApiResponse<SupplierResourceModels.PersonView> updatePersonProfile(@PathVariable @Positive long id,
+         @Valid @RequestBody SupplierResourceModels.UpdatePersonProfile command) {
+     return responses.success(service.updatePersonProfile(id, command));
+ }
  @PostMapping("/persons/{id}/status")@RequiresPermission("resource:person:status")ApiResponse<SupplierResourceModels.PersonView>personStatus(@PathVariable long id,@Valid@RequestBody SupplierResourceModels.PersonStatusCommand c){return responses.success(service.personStatus(id,c));}
  @GetMapping("/assets")@RequiresPermission("resource:asset:view")ApiResponse<SupplierResourceModels.AssetPage>assets(@RequestParam(defaultValue="")@Size(max=100)String keyword,@RequestParam(defaultValue="")String status,@RequestParam(defaultValue="0")@Min(0)int page,@RequestParam(defaultValue="20")@Min(1)@Max(100)int size){return responses.success(service.assets(keyword,status,page,size));}
  @GetMapping("/assets/{id}")
