@@ -28,7 +28,7 @@ final class IamBatchRoleData {
             var base=access.createRole(new AccessModels.CreateRole("BASE","原角色"));
             var target=access.createRole(new AccessModels.CreateRole("TARGET","目标角色"));
             access.grantRole(Long.parseLong(base.id()),new AccessModels.GrantRole(base.version(),Set.of("iam:user:view"),Set.of(),List.of()));
-            access.grantRole(Long.parseLong(target.id()),new AccessModels.GrantRole(target.version(),Set.of("iam:user:view","iam:role:view"),Set.of(),List.of()));
+            access.grantRole(Long.parseLong(target.id()),new AccessModels.GrantRole(target.version(),Set.of("iam:user:view","iam:role:view","safety:issue:view"),Set.of(),List.of(new AccessModels.DataScopeGrant("safety:issue","OWNED",Set.of()))));
             var first=access.createUser(new AccessModels.CreateUser("batch-one","账号一",PASSWORD,Long.toString(org),Set.of(base.id())));
             var second=access.createUser(new AccessModels.CreateUser("batch-two","账号二",PASSWORD,Long.toString(org),Set.of(base.id())));
             var unchanged=access.createUser(new AccessModels.CreateUser("batch-same","不变账号",PASSWORD,Long.toString(org),Set.of(target.id())));

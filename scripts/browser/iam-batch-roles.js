@@ -379,4 +379,19 @@ async page => {
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await issue.getByText('已关闭', { exact: true }).waitFor();
 
+  const ownIssuesUrl = new URL('/api/safety/issues?mineOnly=true', page.url()).href;
+  const ownedIssues = await page.request.get(ownIssuesUrl, { headers: { Authorization: `Bearer ${limitedToken}` } });
+  check(ownedIssues.ok(), 'Responsible user could not query the authorized work list');
+  const owned = (await ownedIssues.json()).data;
+  check(owned.total === 1 && owned.items[0]?.issueNo === 'ISSUE-NEW-LOCATION',
+    'Owned scope must return only the issue assigned to the logged-in user');
+  const ownHistory = await page.request.get(new URL(`/api/safety/issues/${owned.items[0].id}/history`, page.url()).href, {
+    headers: { Authorization: `Bearer ${limitedToken}` },
+  });
+  check(ownHistory.ok(), 'Assigned issue history should use the same scope');
+  const otherHistory = await page.request.get(new URL('/api/safety/issues/90006/history', page.url()).href, {
+    headers: { Authorization: `Bearer ${limitedToken}` },
+  });
+  check(otherHistory.status() === 404, 'Owned permission must not expose another user’s history');
+
 }
