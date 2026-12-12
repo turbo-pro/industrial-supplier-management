@@ -104,6 +104,12 @@ async page => {
   const assetDetail = page.getByRole('dialog', { name: '车辆设备详情', exact: true });
   await assetDetail.getByText('未交接', { exact: true }).waitFor();
   await assetDetail.getByText('2027-01-31', { exact: true }).waitFor();
+  await assetDetail.getByRole('button', { name: '编辑车辆设备', exact: true }).click();
+  const assetEditor = page.getByRole('dialog', { name: '编辑车辆设备', exact: true });
+  await assetEditor.getByRole('textbox', { name: '型号', exact: true }).fill('验收型号 V2');
+  await assetEditor.getByRole('button', { name: '保存资料', exact: true }).click();
+  await page.getByText('车辆设备资料已更新', { exact: true }).waitFor();
+  await assetEditor.waitFor({ state: 'hidden' });
   await page.keyboard.press('Escape');
   await assetDetail.waitFor({ state: 'hidden' });
   await assetRow.getByRole('button', { name: '交接离场', exact: true }).click();
@@ -117,6 +123,7 @@ async page => {
   await assetRow.getByRole('button', { name: '查看资产 交接验收设备 的详情', exact: true }).click();
   await assetDetail.getByText('验收接收组', { exact: true }).waitFor();
   await assetDetail.getByText('设备与检验资料已交接', { exact: true }).waitFor();
+  check(!(await assetDetail.getByRole('button', { name: '编辑车辆设备', exact: true }).count()), 'Handed-over assets cannot be edited');
   const deniedAsset = await page.request.get(new URL('/api/resources/assets/90004', page.url()).href, {
     headers: { Authorization: `Bearer ${limitedToken}` },
   });

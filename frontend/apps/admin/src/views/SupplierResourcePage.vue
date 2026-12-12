@@ -16,6 +16,68 @@ const detailId = ref<string>();
 const personDetail = ref<Person>();
 const assetDetail = ref<Asset>();
 const detailTitle = computed(() => tab.value === 'persons' ? '人员详情' : '车辆设备详情');
+const assetEditing = ref<Asset>();
+const savingAsset = ref(false);
+const assetSaveError = ref('');
+const assetVersionConflict = ref(false);
+const assetEditable = computed(() => !!assetDetail.value && !assetDetail.value.handedOverAt
+  && ['PENDING', 'AVAILABLE', 'MAINTENANCE'].includes(assetDetail.value.status));
+
+function openAssetEdit() {
+  const asset = assetDetail.value;
+  if (!asset || !assetEditable.value) return;
+  assetEditing.value = asset;
+  assetSaveError.value = '';
+  assetVersionConflict.value = false;
+  Object.assign(assetForm, {
+    code: asset.code, name: asset.name, supplierId: asset.supplierId, projectId: asset.projectId ?? '',
+    type: asset.type, plateNo: asset.plateNo ?? '', serialNo: asset.serialNo ?? '', brand: asset.brand ?? '',
+    model: asset.model ?? '', inspectionExpiryDate: asset.inspectionExpiryDate ?? '', fileId: asset.fileId ?? '',
+  });
+  dialog.value = true;
+}
+
+async function updateAsset() {
+  const asset = assetEditing.value;
+  if (!asset || savingAsset.value || assetVersionConflict.value) return;
+  if (!assetForm.name.trim() || (asset.type === 'VEHICLE' && !assetForm.plateNo.trim())) {
+    assetSaveError.value = '请填写资产名称及车辆车牌号';
+    return;
+  }
+  const token = session.accessToken;
+  savingAsset.value = true;
+  assetSaveError.value = '';
+  try {
+    const { data, error, response } = await session.client.PUT('/resources/assets/{id}', {
+      params: { path: { id: asset.id } },
+      body: {
+        ...assetForm, name: assetForm.name.trim(), projectId: asset.projectId,
+        plateNo: assetForm.plateNo.trim() || undefined, serialNo: assetForm.serialNo.trim() || undefined,
+        brand: assetForm.brand.trim() || undefined, model: assetForm.model.trim() || undefined,
+        inspectionExpiryDate: assetForm.inspectionExpiryDate || undefined, fileId: asset.fileId,
+        version: asset.version,
+      },
+    });
+    if (assetEditing.value !== asset || session.accessToken !== token) return;
+    if (!data?.data) {
+      assetVersionConflict.value = response.status === 409;
+      assetSaveError.value = assetVersionConflict.value
+        ? '资料版本或状态已变化。请核对当前输入，关闭表单后重新打开详情。'
+        : error?.error.message ?? '保存失败，请重试';
+      return;
+    }
+    assetDetail.value = data.data;
+    dialog.value = false;
+    assetEditing.value = undefined;
+    ElMessage.success('车辆设备资料已更新');
+    await load();
+  } catch {
+    if (assetEditing.value === asset) assetSaveError.value = '保存结果暂未确认，请重新打开详情核对。';
+  } finally {
+    savingAsset.value = false;
+  }
+}
+
 const detailLoading = ref(false);
 const detailError = ref('');
 let detailRequest = 0;
@@ -53,7 +115,11 @@ async function openDetail(id: string) {
     if (request === detailRequest) detailLoading.value = false;
   }
 }
-watch(() => [route.path, session.accessToken], closeDetail);
+watch(() => [route.path, session.accessToken], () => {
+  closeDetail();
+  dialog.value = false;
+  assetEditing.value = undefined;
+});
 onBeforeUnmount(closeDetail);
 
 async function load(){
@@ -76,8 +142,8 @@ async function load(){
     persons.value=[];assets.value=[];total.value=0;ElMessage.error('台账加载失败，请重试');
   }finally{if(version===requestVersion)loading.value=false;}
 }
-async function openCreate(){const [s,p]=await Promise.all([session.client.GET('/suppliers',{params:{query:{status:'ACTIVE',page:0,size:100}}}),session.client.GET('/projects',{params:{query:{page:0,size:100}}})]);suppliers.value=s.data?.data?.items??[];projects.value=p.data?.data?.items??[];Object.assign(personForm,{code:'',name:'',supplierId:'',projectId:'',idType:'NATIONAL_ID',idNumber:'',mobile:'',jobTitle:'',tradeType:'',specialWorkType:'',entryDate:''});Object.assign(assetForm,{code:'',name:'',supplierId:'',projectId:'',type:'VEHICLE',plateNo:'',serialNo:'',brand:'',model:'',inspectionExpiryDate:'',fileId:''});dialog.value=true;}
-async function save(){if(tab.value==='persons'){const f=personForm;if(!f.code||!f.name||!f.supplierId||!f.idNumber){ElMessage.warning('请完整填写人员必填项');return;}const {error}=await session.client.POST('/resources/persons',{body:{...f,projectId:f.projectId||undefined,mobile:f.mobile||undefined,jobTitle:f.jobTitle||undefined,tradeType:f.tradeType||undefined,specialWorkType:f.specialWorkType||undefined,entryDate:f.entryDate||undefined,version:0}});if(error){ElMessage.error(error.error.message);return;}}else{const f=assetForm;if(!f.code||!f.name||!f.supplierId||(f.type==='VEHICLE'&&!f.plateNo)){ElMessage.warning('请完整填写车辆设备必填项');return;}const {error}=await session.client.POST('/resources/assets',{body:{...f,projectId:f.projectId||undefined,plateNo:f.plateNo||undefined,serialNo:f.serialNo||undefined,brand:f.brand||undefined,model:f.model||undefined,inspectionExpiryDate:f.inspectionExpiryDate||undefined,fileId:f.fileId||undefined,version:0}});if(error){ElMessage.error(error.error.message);return;}}dialog.value=false;ElMessage.success('登记成功');await load();}
+async function openCreate(){assetEditing.value=undefined;const [s,p]=await Promise.all([session.client.GET('/suppliers',{params:{query:{status:'ACTIVE',page:0,size:100}}}),session.client.GET('/projects',{params:{query:{page:0,size:100}}})]);suppliers.value=s.data?.data?.items??[];projects.value=p.data?.data?.items??[];Object.assign(personForm,{code:'',name:'',supplierId:'',projectId:'',idType:'NATIONAL_ID',idNumber:'',mobile:'',jobTitle:'',tradeType:'',specialWorkType:'',entryDate:''});Object.assign(assetForm,{code:'',name:'',supplierId:'',projectId:'',type:'VEHICLE',plateNo:'',serialNo:'',brand:'',model:'',inspectionExpiryDate:'',fileId:''});dialog.value=true;}
+async function save(){if(assetEditing.value){await updateAsset();return;}if(tab.value==='persons'){const f=personForm;if(!f.code||!f.name||!f.supplierId||!f.idNumber){ElMessage.warning('请完整填写人员必填项');return;}const {error}=await session.client.POST('/resources/persons',{body:{...f,projectId:f.projectId||undefined,mobile:f.mobile||undefined,jobTitle:f.jobTitle||undefined,tradeType:f.tradeType||undefined,specialWorkType:f.specialWorkType||undefined,entryDate:f.entryDate||undefined,version:0}});if(error){ElMessage.error(error.error.message);return;}}else{const f=assetForm;if(!f.code||!f.name||!f.supplierId||(f.type==='VEHICLE'&&!f.plateNo)){ElMessage.warning('请完整填写车辆设备必填项');return;}const {error}=await session.client.POST('/resources/assets',{body:{...f,projectId:f.projectId||undefined,plateNo:f.plateNo||undefined,serialNo:f.serialNo||undefined,brand:f.brand||undefined,model:f.model||undefined,inspectionExpiryDate:f.inspectionExpiryDate||undefined,fileId:f.fileId||undefined,version:0}});if(error){ElMessage.error(error.error.message);return;}}dialog.value=false;ElMessage.success('登记成功');await load();}
 async function personStatus(row:Person,status:components['schemas']['PersonStatus']){let reason:string|undefined;if(status==='SUSPENDED'||status==='EXITED')reason=(await ElMessageBox.prompt('请输入变更原因','人员状态',{inputPattern:/.+/})).value;else await ElMessageBox.confirm(`确认变更为“${personStatuses[status]}”？`,'状态确认');const {error}=await session.client.POST('/resources/persons/{id}/status',{params:{path:{id:row.id}},body:{status,reason,version:row.version}});if(error)ElMessage.error(error.error.message);else await load();}
 async function assetStatus(row:Asset,status:components['schemas']['AssetStatus']){let reason:string|undefined;if(status==='MAINTENANCE'||status==='RETIRED')reason=(await ElMessageBox.prompt('请输入变更原因','资产状态',{inputPattern:/.+/})).value;else await ElMessageBox.confirm(`确认变更为“${assetStatuses[status]}”？`,'状态确认');const {error}=await session.client.POST('/resources/assets/{id}/status',{params:{path:{id:row.id}},body:{status,reason,version:row.version}});if(error)ElMessage.error(error.error.message);else await load();}
 async function handover(row:Asset){try{const recipient=(await ElMessageBox.prompt('填写接收人或接收单位','交接离场',{inputPattern:/\S/,inputErrorMessage:'接收人不能为空'})).value;const note=(await ElMessageBox.prompt('填写交接清单、资产状况及离场说明；完成后不能再次投入使用','确认交接',{inputPattern:/\S/,inputErrorMessage:'交接说明不能为空'})).value;const {error}=await session.client.POST('/resources/assets/{id}/handover',{params:{path:{id:row.id}},body:{recipient,note,version:row.version}});if(error)ElMessage.error(error.error.message);else{ElMessage.success('交接离场已记录');await load();}}catch(e){if(e!=='cancel'&&e!=='close')ElMessage.error('交接失败，请重试');}}
@@ -119,5 +185,12 @@ function switchTab(name:string){void router.push(name==='persons'?'/resources/pe
       <el-descriptions-item label="交接说明">{{ assetDetail.handoverNote }}</el-descriptions-item>
     </template>
   </el-descriptions>
+  <template #footer v-if="assetEditable">
+    <el-button type="primary" @click="openAssetEdit">编辑车辆设备</el-button>
+  </template>
 </el-drawer>
-<el-dialog v-model="dialog" :title="tab==='persons'?'登记供应商人员':'登记车辆设备'" width="720px"><el-form v-if="tab==='persons'" label-position="top"><el-row :gutter="18"><el-col :span="12"><el-form-item label="人员编码 *"><el-input v-model="personForm.code"/></el-form-item></el-col><el-col :span="12"><el-form-item label="姓名 *"><el-input v-model="personForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="personForm.supplierId" filterable style="width:100%"><el-option v-for="s in suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="personForm.projectId" clearable style="width:100%"><el-option v-for="p in availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="证件类型"><el-select v-model="personForm.idType"><el-option label="居民身份证" value="NATIONAL_ID"/><el-option label="护照" value="PASSPORT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col><el-col :span="16"><el-form-item label="证件号码 *"><el-input v-model="personForm.idNumber"/></el-form-item></el-col><el-col :span="8"><el-form-item label="手机"><el-input v-model="personForm.mobile"/></el-form-item></el-col><el-col :span="8"><el-form-item label="岗位"><el-input v-model="personForm.jobTitle"/></el-form-item></el-col><el-col :span="8"><el-form-item label="工种"><el-input v-model="personForm.tradeType"/></el-form-item></el-col><el-col :span="12"><el-form-item label="特种作业类型"><el-select v-model="personForm.specialWorkType" clearable placeholder="普通岗位无需选择" style="width:100%"><el-option label="电工作业" value="ELECTRICAL"/><el-option label="焊接作业" value="WELDING"/><el-option label="高处作业" value="WORK_AT_HEIGHT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col></el-row></el-form><el-form v-else label-position="top"><el-row :gutter="18"><el-col :span="12"><el-form-item label="资产编码 *"><el-input v-model="assetForm.code"/></el-form-item></el-col><el-col :span="12"><el-form-item label="资产名称 *"><el-input v-model="assetForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="assetForm.supplierId" filterable style="width:100%"><el-option v-for="s in suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="assetForm.projectId" clearable style="width:100%"><el-option v-for="p in availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="资产类型"><el-select v-model="assetForm.type"><el-option label="车辆" value="VEHICLE"/><el-option label="设备" value="EQUIPMENT"/><el-option label="工器具" value="TOOL"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="车牌号"><el-input v-model="assetForm.plateNo"/></el-form-item></el-col><el-col :span="8"><el-form-item label="出厂编号"><el-input v-model="assetForm.serialNo"/></el-form-item></el-col><el-col :span="8"><el-form-item label="品牌"><el-input v-model="assetForm.brand"/></el-form-item></el-col><el-col :span="8"><el-form-item label="型号"><el-input v-model="assetForm.model"/></el-form-item></el-col><el-col :span="8"><el-form-item label="检验到期日"><el-date-picker v-model="assetForm.inspectionExpiryDate" value-format="YYYY-MM-DD"/></el-form-item></el-col></el-row></el-form><template #footer><el-button @click="dialog=false">取消</el-button><el-button type="primary" @click="save">确认登记</el-button></template></el-dialog><el-pagination style="margin-top:16px" :current-page="query.page+1" :total="total" :page-size="query.size" layout="total, prev, pager, next" @current-change="(page:number)=>{query.page=page-1;load()}"/></div></template>
+<el-dialog v-model="dialog" :title="tab==='persons'?'登记供应商人员':assetEditing?'编辑车辆设备':'登记车辆设备'"
+  width="min(720px, calc(100vw - 32px))" :close-on-click-modal="!savingAsset" :close-on-press-escape="!savingAsset"
+  :show-close="!savingAsset" @closed="assetEditing = undefined"><el-form v-if="tab==='persons'" label-position="top"><el-row :gutter="18"><el-col :span="12"><el-form-item label="人员编码 *"><el-input v-model="personForm.code"/></el-form-item></el-col><el-col :span="12"><el-form-item label="姓名 *"><el-input v-model="personForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="personForm.supplierId" filterable style="width:100%"><el-option v-for="s in suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="personForm.projectId" clearable style="width:100%"><el-option v-for="p in availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="证件类型"><el-select v-model="personForm.idType"><el-option label="居民身份证" value="NATIONAL_ID"/><el-option label="护照" value="PASSPORT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col><el-col :span="16"><el-form-item label="证件号码 *"><el-input v-model="personForm.idNumber"/></el-form-item></el-col><el-col :span="8"><el-form-item label="手机"><el-input v-model="personForm.mobile"/></el-form-item></el-col><el-col :span="8"><el-form-item label="岗位"><el-input v-model="personForm.jobTitle"/></el-form-item></el-col><el-col :span="8"><el-form-item label="工种"><el-input v-model="personForm.tradeType"/></el-form-item></el-col><el-col :span="12"><el-form-item label="特种作业类型"><el-select v-model="personForm.specialWorkType" clearable placeholder="普通岗位无需选择" style="width:100%"><el-option label="电工作业" value="ELECTRICAL"/><el-option label="焊接作业" value="WELDING"/><el-option label="高处作业" value="WORK_AT_HEIGHT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col></el-row></el-form><el-form v-else label-position="top" :disabled="savingAsset">
+  <el-alert v-if="assetEditing && assetSaveError" :title="assetSaveError" type="error" :closable="false" />
+  <el-row :gutter="18"><el-col :span="12"><el-form-item label="资产编码 *"><el-input v-model="assetForm.code" :disabled="!!assetEditing"/></el-form-item></el-col><el-col :span="12"><el-form-item label="资产名称 *"><el-input v-model="assetForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="assetForm.supplierId" :disabled="!!assetEditing" filterable style="width:100%"><el-option v-if="assetEditing" :label="assetEditing.supplierName" :value="assetEditing.supplierId"/><el-option v-for="s in assetEditing ? [] : suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="assetForm.projectId" :disabled="!!assetEditing" clearable style="width:100%"><el-option v-if="assetEditing?.projectId" :label="assetEditing.projectCode || assetEditing.projectId" :value="assetEditing.projectId"/><el-option v-for="p in assetEditing ? [] : availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="资产类型"><el-select v-model="assetForm.type" :disabled="!!assetEditing"><el-option label="车辆" value="VEHICLE"/><el-option label="设备" value="EQUIPMENT"/><el-option label="工器具" value="TOOL"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="车牌号"><el-input v-model="assetForm.plateNo"/></el-form-item></el-col><el-col :span="8"><el-form-item label="出厂编号"><el-input v-model="assetForm.serialNo"/></el-form-item></el-col><el-col :span="8"><el-form-item label="品牌"><el-input v-model="assetForm.brand"/></el-form-item></el-col><el-col :span="8"><el-form-item label="型号"><el-input v-model="assetForm.model"/></el-form-item></el-col><el-col :span="8"><el-form-item label="检验到期日"><el-date-picker v-model="assetForm.inspectionExpiryDate" value-format="YYYY-MM-DD"/></el-form-item></el-col></el-row></el-form><template #footer><el-button :disabled="savingAsset" @click="dialog=false">取消</el-button><el-button type="primary" :loading="savingAsset" :disabled="!!assetEditing && assetVersionConflict" @click="save">{{ assetEditing ? '保存资料' : '确认登记' }}</el-button></template></el-dialog><el-pagination style="margin-top:16px" :current-page="query.page+1" :total="total" :page-size="query.size" layout="total, prev, pager, next" @current-change="(page:number)=>{query.page=page-1;load()}"/></div></template>

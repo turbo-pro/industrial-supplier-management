@@ -52,10 +52,11 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForMap("""
-                SELECT status, version, handover_recipient, handover_note
+                SELECT status, version, model, handover_recipient, handover_note
                 FROM res_supplier_asset WHERE tenant_id=? AND id=90004
                 """, f.tenant())).containsEntry("status", "AVAILABLE")
-                .containsEntry("version", 1)
+                .containsEntry("version", 2)
+                .containsEntry("model", "验收型号 V2")
                 .containsEntry("handover_recipient", "验收接收组")
                 .containsEntry("handover_note", "设备与检验资料已交接");
         assertThat(jdbc.queryForList("""
