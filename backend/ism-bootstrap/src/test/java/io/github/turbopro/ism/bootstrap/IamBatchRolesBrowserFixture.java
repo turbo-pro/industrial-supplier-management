@@ -72,6 +72,20 @@ class IamBatchRolesBrowserFixture {
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM qua_acceptance a
+                JOIN qua_nonconformance n ON n.tenant_id=a.tenant_id AND n.id=a.ncr_id
+                JOIN res_file_object f ON f.tenant_id=n.tenant_id AND f.id=n.evidence_file_id
+                WHERE a.tenant_id=? AND a.acceptance_no='QA-FAIL' AND n.status='OPEN'
+                  AND n.project_id=a.project_id AND n.supplier_id=a.supplier_id
+                  AND n.responsible_user_id=a.created_by AND f.original_name='acceptance-failure.pdf'
+                  AND n.description LIKE '%板材厚度超过验收上限%'
+                """, Long.class, f.tenant())).isOne();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM qua_nonconformance WHERE tenant_id=?
+                  AND description LIKE '验收编号 QA-FAIL；%'
+                """, Long.class, f.tenant())).isOne();
+
         assertThat(jdbc.queryForList("""
                 SELECT a.result FROM qua_acceptance a JOIN qua_standard_version v
                   ON v.id=a.standard_version_id AND v.tenant_id=a.tenant_id

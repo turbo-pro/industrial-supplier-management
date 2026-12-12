@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -24,7 +25,7 @@ public class QualityAcceptanceService {
     public record Finding(QualityStandardController.InspectionItem item, String value, Boolean passed) {}
     public record View(String id, String acceptanceNo, String projectId, String projectName, String supplierName,
                        String standardVersionId, String standardCode, String standardName, int standardEdition,
-                       String batchNo, BigDecimal inspectedQuantity, String result, List<Finding> findings,
+                       String batchNo, BigDecimal inspectedQuantity, String result, List<Finding> findings, String ncrNo,
                        LocalDateTime createdAt) {}
     public record Page(List<View> items, boolean hasNext) {}
 
@@ -35,16 +36,18 @@ public class QualityAcceptanceService {
     private final OperationIdGenerator ids;
     private final AuditService audit;
     private final ObjectMapper json;
+    private final QualityNcrService nonconformances;
 
     public QualityAcceptanceService(QualityAcceptanceMapper mapper, QualityStandardMapper standards,
                                     QualityStandardService standardService, OperationIdGenerator ids,
-                                    AuditService audit, ObjectMapper json) {
+                                    AuditService audit, ObjectMapper json, QualityNcrService nonconformances) {
         this.mapper = mapper;
         this.standards = standards;
         this.standardService = standardService;
         this.ids = ids;
         this.audit = audit;
         this.json = json;
+        this.nonconformances = nonconformances;
     }
 
     public Page list(int page) {
@@ -96,6 +99,8 @@ public class QualityAcceptanceService {
         }
         if (readings.isEmpty()) throw invalid("至少需要填写一项检验结果");
         String result = findings.stream().anyMatch(finding -> Boolean.FALSE.equals(finding.passed())) ? "FAIL" : "PASS";
+        var failure = command.failure();
+        if (result.equals("FAIL") && failure == null) throw invalid("不通过的验收须补充不符合项信息");
         long id = ids.nextId();
         try {
             mapper.insert(id, identity.tenantId(), command.acceptanceNo(), projectId, project.supplierId(), standardId,
@@ -103,6 +108,21 @@ public class QualityAcceptanceService {
                     command.inspectedQuantity(), result, encode(findings), identity.actorId());
         } catch (DuplicateKeyException exception) {
             throw new ApiException(CommonErrorCode.CONFLICT, "验收编号已存在，请核对台账");
+        }
+        if (result.equals("FAIL")) {
+            var today = LocalDate.now();
+            if (mapper.ownedFile(identity.tenantId(), identity.actorId(), parseId(failure.evidenceFileId())) == 0) {
+                throw invalid("请上传当前账号可用的不符合项证据");
+            }
+            String summary = "验收编号 " + command.acceptanceNo() + "；" + failure.description().strip();
+            var ncr = new QualityNcrModels.Create("QA-" + id, command.projectId(), "验收不通过 " + command.acceptanceNo(),
+                    failure.category(), failure.severity(), summary, today, command.inspectedQuantity(),
+                    failure.defectiveQuantity(), failure.unit(), failure.evidenceFileId(), failure.deadline(),
+                    Long.toString(identity.actorId()));
+            long ncrId = nonconformances.createFromAcceptance(ncr, projectId, project.organizationId(), project.supplierId());
+            if (mapper.linkNonconformance(identity.tenantId(), id, ncrId) != 1) {
+                throw new ApiException(CommonErrorCode.CONFLICT, "不符合项关联失败，请核对验收台账");
+            }
         }
         audit.append(new AuditService.AuditCommand("QUALITY_ACCEPTANCE_SUBMIT", "QUALITY_ACCEPTANCE", id, null,
                 Map.of(), Map.of("acceptanceNo", command.acceptanceNo(), "result", result), null, null));
@@ -149,7 +169,7 @@ public class QualityAcceptanceService {
             List<Finding> findings = json.readValue(row.inspectedItems(), new TypeReference<>() {});
             return new View(Long.toString(row.id()), row.acceptanceNo(), Long.toString(row.projectId()), row.projectName(),
                     row.supplierName(), Long.toString(row.standardVersionId()), row.standardCode(), row.standardName(),
-                    row.standardEdition(), row.batchNo(), row.inspectedQuantity(), row.result(), findings, row.createdAt());
+                    row.standardEdition(), row.batchNo(), row.inspectedQuantity(), row.result(), findings, row.ncrNo(), row.createdAt());
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot decode quality findings", exception);
         }

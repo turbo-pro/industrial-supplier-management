@@ -524,6 +524,19 @@ async page => {
   await openAcceptance('QA-FAIL');
   await acceptanceForm.getByRole('textbox', { name: /板材厚度/ }).fill('17');
   await submitAcceptance.click();
+  await acceptanceForm.getByRole('alert').filter({ hasText: '请补全不符合项信息' }).waitFor();
+  await acceptanceForm.getByRole('textbox', { name: /问题描述/ }).fill('板材厚度超过验收上限');
+  const ncrDeadline = acceptanceForm.getByPlaceholder('选择整改期限', { exact: true });
+  await ncrDeadline.fill('2099-02-02');
+  await ncrDeadline.press('Tab');
+  await acceptanceForm.locator('input[type=file]').setInputFiles({
+    name: 'acceptance-failure.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nAcceptance failure'),
+  });
+  await acceptanceForm.getByText(/acceptance-failure.pdf.*上传完成/).waitFor();
+  const failedAcceptanceRequest = page.waitForRequest(request => request.method() === 'POST'
+    && new URL(request.url()).pathname.endsWith('/quality/acceptances'));
+  await submitAcceptance.click();
+  const failedAcceptanceBody = (await failedAcceptanceRequest).postDataJSON();
   await acceptanceDetail.getByText('不通过', { exact: true }).waitFor();
   await page.reload();
   await page.getByRole('row').filter({ hasText: 'QA-FAIL' }).getByRole('button', { name: '详情', exact: true }).click();
@@ -532,6 +545,13 @@ async page => {
   const acceptanceUrl = new URL('/api/quality/acceptances', page.url()).href;
   const deniedAcceptance = await page.request.get(acceptanceUrl, { headers: { Authorization: `Bearer ${limitedToken}` } });
   check(deniedAcceptance.status() === 403, 'Quality acceptance must require view permission');
+  const repeated = await page.request.post(acceptanceUrl, { headers: standardHeaders, data: failedAcceptanceBody });
+  check(repeated.status() === 409, 'Submitting the same acceptance number must not create another NCR');
+  const linkedNcr = acceptanceDetail.getByRole('link', { name: /^QA-[0-9]+$/ });
+  const linkedNcrNumber = (await linkedNcr.textContent()).trim();
+  await linkedNcr.click();
+  const linkedRow = page.getByRole('row').filter({ hasText: linkedNcrNumber });
+  await linkedRow.getByText('待整改', { exact: true }).waitFor();
 
   await page.goto(new URL('/quality/nonconformances', page.url()).href);
   await page.getByRole('button', { name: '登记不符合项', exact: true }).click();

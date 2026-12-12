@@ -7,6 +7,7 @@ import FileUploadField from '../components/FileUploadField.vue';
 import { useSessionStore } from '../stores/session';
 
 type Acceptance = components['schemas']['QualityAcceptance'];
+type FailureDetails = components['schemas']['QualityAcceptanceFailure'];
 type Item = components['schemas']['QualityInspectionItem'];
 type Project = components['schemas']['ProjectSummary'];
 type Standard = components['schemas']['QualityStandard'];
@@ -38,6 +39,23 @@ const matchPage = ref(0);
 const matchHasNext = ref(false);
 const chosenStandard = computed(() => standards.value.find(item => item.id === form.standardVersionId));
 const readings = ref<{ value: string; passed?: boolean }[]>([]);
+const requireFailure = ref(false);
+type FailureDraft = Omit<FailureDetails, 'defectiveQuantity'> & { defectiveQuantity: number | undefined };
+const defaultFailure = (): FailureDraft => ({
+  description: '', defectiveQuantity: 1, unit: '件', evidenceFileId: '', deadline: '',
+  category: 'DELIVERY', severity: 'MEDIUM',
+});
+const failure = reactive(defaultFailure());
+const categories = { MATERIAL: '来料', PROCESS: '过程', DELIVERY: '交付', DOCUMENT: '文件', OTHER: '其他' };
+const severities = { LOW: '低', MEDIUM: '中', HIGH: '高', CRITICAL: '重大' };
+
+const showFailure = computed(() => requireFailure.value || (chosenStandard.value?.inspectionItems ?? []).some((item, index) => {
+  const reading = readings.value[index];
+  if (!reading?.value.trim()) return false;
+  if (item.type !== 'NUMBER') return reading.passed === false;
+  const value = Number(reading.value);
+  return item.minValue != null && item.maxValue != null && (value < item.minValue || value > item.maxValue);
+}));
 
 function evidenceItem(item: Item) {
   return item.type === 'ATTACHMENT' || item.type === 'THIRD_PARTY_REPORT';
@@ -128,6 +146,8 @@ async function matchStandards(target = 0) {
 }
 
 function openEditor() {
+  Object.assign(failure, defaultFailure());
+  requireFailure.value = false;
   Object.assign(form, { acceptanceNo: '', projectId: '', category: '', standardVersionId: '', batchNo: '', inspectedQuantity: 1 });
   selectedProject.value = undefined;
   formError.value = '';
@@ -137,6 +157,7 @@ function openEditor() {
 }
 
 function readStandard() {
+  requireFailure.value = false;
   readings.value = (chosenStandard.value?.inspectionItems ?? []).map(() => ({ value: '' }));
 }
 
@@ -149,9 +170,21 @@ async function submit() {
     formError.value = '请核对验收编号、项目、质量标准及验收数量';
     return;
   }
+  let failureDetails: FailureDetails | undefined;
+  if (showFailure.value) {
+    const description = failure.description.trim();
+    const unit = failure.unit.trim();
+    const defectiveQuantity = failure.defectiveQuantity;
+    if (!description || !unit || !defectiveQuantity || defectiveQuantity < 0.001
+      || defectiveQuantity > form.inspectedQuantity || !failure.deadline || !failure.evidenceFileId) {
+      formError.value = '请补全不符合项信息，并确认缺陷数量不超过验收数量';
+      return;
+    }
+    failureDetails = { ...failure, description, unit, defectiveQuantity };
+  }
   const token = session.accessToken;
   const body = { acceptanceNo, projectId: form.projectId, standardVersionId: form.standardVersionId,
-    batchNo: form.batchNo.trim() || undefined, inspectedQuantity: form.inspectedQuantity,
+    batchNo: form.batchNo.trim() || undefined, inspectedQuantity: form.inspectedQuantity, failure: failureDetails,
     readings: readings.value.flatMap(({ value, passed }, itemIndex) => value.trim()
       ? [{ itemIndex, value: value.trim(), passed }] : []),
   };
@@ -161,6 +194,7 @@ async function submit() {
     if (token !== session.accessToken) return;
     if (!data?.data) {
       formError.value = error?.error.message || '验收登记失败';
+      if (!failureDetails && formError.value === '不通过的验收须补充不符合项信息') requireFailure.value = true;
       return;
     }
     editor.value = false;
@@ -271,6 +305,25 @@ onMounted(() => void load());
             </template>
           </el-card>
         </section>
+        <section v-if="showFailure" aria-label="不符合项信息">
+          <h3>不符合项信息</h3>
+          <p>验收不通过时自动登记，整改责任人默认为当前登记人。</p>
+          <el-form-item label="问题描述" required><el-input v-model="failure.description" type="textarea" maxlength="1000" /></el-form-item>
+          <el-form-item label="缺陷数量" required><el-input-number v-model="failure.defectiveQuantity" :min="0.001" :precision="3" /></el-form-item>
+          <el-form-item label="数量单位" required><el-input v-model="failure.unit" maxlength="32" /></el-form-item>
+          <el-form-item label="问题类别" required>
+            <el-select v-model="failure.category"><el-option v-for="(label, category) in categories" :key="category" :label="label" :value="category" /></el-select>
+          </el-form-item>
+          <el-form-item label="问题等级" required>
+            <el-select v-model="failure.severity"><el-option v-for="(label, severity) in severities" :key="severity" :label="label" :value="severity" /></el-select>
+          </el-form-item>
+          <el-form-item label="整改期限" required>
+            <el-date-picker v-model="failure.deadline" value-format="YYYY-MM-DD" placeholder="选择整改期限" />
+          </el-form-item>
+          <el-form-item label="不符合项证据" required>
+            <FileUploadField v-if="editor" v-model="failure.evidenceFileId" />
+          </el-form-item>
+        </section>
         <p v-if="formError" role="alert">{{ formError }}</p>
       </el-form>
       <template #footer>
@@ -288,6 +341,9 @@ onMounted(() => void load());
           <el-descriptions-item label="批次">{{ detail.batchNo || '—' }}</el-descriptions-item>
           <el-descriptions-item label="验收数量">{{ detail.inspectedQuantity }}</el-descriptions-item>
           <el-descriptions-item label="结果">{{ detail.result === 'PASS' ? '通过' : '不通过' }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail.ncrNo" label="关联不符合项">
+            <router-link :to="{ path: '/quality/nonconformances', query: { keyword: detail.ncrNo } }">{{ detail.ncrNo }}</router-link>
+          </el-descriptions-item>
         </el-descriptions>
         <h3>检验结果</h3>
         <el-descriptions v-for="finding in detail.findings" :key="finding.item.name" :column="1" border>

@@ -7039,6 +7039,16 @@ export interface components {
             value: string;
             passed?: boolean;
         };
+        QualityAcceptanceFailure: {
+            description: string;
+            defectiveQuantity: number;
+            unit: string;
+            evidenceFileId: string;
+            /** Format: date */
+            deadline: string;
+            category: components["schemas"]["QualityNcrCategory"];
+            severity: components["schemas"]["QualityNcrSeverity"];
+        };
         SubmitQualityAcceptance: {
             acceptanceNo: string;
             projectId: string;
@@ -7046,6 +7056,7 @@ export interface components {
             batchNo?: string;
             inspectedQuantity: number;
             readings: components["schemas"]["QualityAcceptanceReading"][];
+            failure?: components["schemas"]["QualityAcceptanceFailure"];
         };
         QualityAcceptanceFinding: {
             item: components["schemas"]["QualityInspectionItem"];
@@ -7067,6 +7078,7 @@ export interface components {
             /** @enum {string} */
             result: "PASS" | "FAIL";
             findings: components["schemas"]["QualityAcceptanceFinding"][];
+            ncrNo?: string | null;
             /** Format: date-time */
             createdAt: string;
         };

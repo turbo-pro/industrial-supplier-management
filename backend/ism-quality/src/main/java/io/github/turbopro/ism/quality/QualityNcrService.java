@@ -56,6 +56,19 @@ public class QualityNcrService {
         if (!scope().allows(new DataTarget(project.organizationId(), projectId,
                 responsible, identity.actorId()), identity.actorId()))
             throw new ApiException(CommonErrorCode.FORBIDDEN);
+        return persist(command, identity, projectId, project, responsible);
+    }
+
+    // Called within the acceptance transaction after the caller checks the project scope and evidence ownership.
+    long createFromAcceptance(QualityNcrModels.Create command, long projectId, long organizationId, long supplierId) {
+        var identity = TenantContext.require();
+        var view = persist(command, identity, projectId,
+                new QualityNcrModels.ProjectRef(organizationId, supplierId), identity.actorId());
+        return Long.parseLong(view.id());
+    }
+
+    private QualityNcrModels.View persist(QualityNcrModels.Create command, TenantContext.Identity identity,
+                                         long projectId, QualityNcrModels.ProjectRef project, long responsible) {
         if (command.inspectionDate().isAfter(LocalDate.now())) throw invalid("验收日期不能晚于当前日期");
         if (command.deadline().isBefore(command.inspectionDate())) throw invalid("整改期限不能早于验收日期");
         if (command.defectiveQuantity().compareTo(command.inspectedQuantity()) > 0)
