@@ -93,12 +93,12 @@ class IamBatchRolesBrowserFixture {
                 """, String.class, f.tenant())).containsExactly("1:COMPLETED:APPROVED", "2:COMPLETED:REJECTED");
 
         assertThat(jdbc.queryForList("""
-                SELECT d.status FROM qua_disposition d JOIN qua_acceptance a
+                SELECT CONCAT(d.reason, '=', d.status) FROM qua_disposition d JOIN qua_acceptance a
                   ON a.tenant_id=d.tenant_id AND a.ncr_id=d.ncr_id
                 WHERE d.tenant_id=? AND a.acceptance_no='QA-FAIL'
                   AND d.disposition_type='CONCESSION' AND d.quantity=0.4 AND d.reviewed_by=?
-                ORDER BY d.id
-                """, String.class, f.tenant(), Long.parseLong(approverId))).containsExactly("APPROVED", "REJECTED");
+                """, String.class, f.tenant(), Long.parseLong(approverId)))
+                .containsExactlyInAnyOrder("首批限定用途接收=APPROVED", "第二批限定用途接收=REJECTED");
 
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM qua_acceptance a

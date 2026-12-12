@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
+import WorkflowSequenceEditor from '../components/WorkflowSequenceEditor.vue';
 import { useSessionStore } from '../stores/session';
 
 type Definition = components['schemas']['WorkflowDefinition'];
@@ -11,6 +12,7 @@ const session = useSessionStore();
 const definitions = ref<Definition[]>([]);
 const instances = ref<Instance[]>([]);
 const editing = ref<Draft>();
+const designing = ref(false);
 const selected = ref<Definition>();
 const starting = ref<Definition>();
 const businessId = ref('');
@@ -56,6 +58,7 @@ async function loadInstances() {
 }
 
 function openEditor(row?: Definition) {
+  designing.value = false;
   selected.value = row;
   editing.value = row ? { code: row.code, name: row.name, businessType: row.businessType,
     bpmnXml: row.bpmnXml, version: row.version }
@@ -83,9 +86,16 @@ function insertStarter() {
   formError.value = '';
 }
 
+function applySequence(xml: string) {
+  if (!editing.value) return;
+  editing.value.bpmnXml = xml;
+  designing.value = false;
+  formError.value = '';
+}
+
 async function save() {
   const draft = editing.value;
-  if (busy.value || !draft) return;
+  if (busy.value || designing.value || !draft) return;
   const body = { ...draft, name: draft.name.trim(), businessType: draft.businessType.trim(), code: draft.code.trim() };
   if (!body.name || !body.bpmnXml.trim() || !/^[a-z][a-z0-9_]{2,63}$/.test(body.code)
     || !/^[A-Z][A-Z0-9_]{1,63}$/.test(body.businessType)) {
@@ -245,16 +255,20 @@ onMounted(loadWorkspace);
         <el-form-item label="流程编码" required><el-input v-model="editing.code" :disabled="!!selected" maxlength="64" placeholder="如 supplier_review" /></el-form-item>
         <el-form-item label="流程名称" required><el-input v-model="editing.name" maxlength="100" /></el-form-item>
         <el-form-item label="业务类型" required><el-input v-model="editing.businessType" :disabled="!!selected?.currentVersion" maxlength="64" placeholder="如 SUPPLIER" /></el-form-item>
-        <el-button v-if="!editing.bpmnXml" @click="insertStarter">载入单节点审批示例</el-button>
-        <el-form-item label="BPMN XML" required>
-          <el-input v-model="editing.bpmnXml" type="textarea" :rows="12" maxlength="500000" />
-        </el-form-item>
-        <p>示例把当前用户设为候选人。保存前可在 BPMN 中改为实际办理人的用户 ID。</p>
+        <WorkflowSequenceEditor v-if="designing" :code="editing.code" :xml="editing.bpmnXml"
+          @apply="applySequence" @cancel="designing = false" />
+        <template v-else>
+          <el-button @click="designing = true">配置顺序审批</el-button>
+          <el-button v-if="!editing.bpmnXml" @click="insertStarter">载入单节点审批示例</el-button>
+          <el-form-item label="BPMN XML" required>
+            <el-input v-model="editing.bpmnXml" type="textarea" :rows="12" maxlength="500000" />
+          </el-form-item>
+        </template>
         <p v-if="formError" role="alert">{{ formError }}</p>
       </el-form>
       <template #footer>
         <el-button :disabled="busy" @click="editing = undefined">取消</el-button>
-        <el-button type="primary" :loading="busy" @click="save">保存草稿</el-button>
+        <el-button type="primary" :loading="busy" :disabled="designing" @click="save">保存草稿</el-button>
       </template>
     </el-dialog>
 

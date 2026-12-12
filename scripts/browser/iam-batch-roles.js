@@ -813,8 +813,28 @@ async page => {
   await beginWorkflow('WF-DEMO-1');
   await flow.getByRole('button', { name: '编辑草稿', exact: true }).click();
   const editFlow = page.getByRole('dialog', { name: '编辑流程草稿', exact: true });
-  const bpmn = editFlow.getByRole('textbox', { name: /BPMN XML/ });
-  await bpmn.fill((await bpmn.inputValue()).replace('人工审批', '人工复核'));
+  await editFlow.getByRole('button', { name: '配置顺序审批', exact: true }).click();
+  const sequence = editFlow.getByRole('region', { name: '顺序审批配置' });
+  await sequence.getByRole('button', { name: '应用到编辑区', exact: true }).click();
+  await sequence.getByRole('alert').filter({ hasText: '请至少配置一个节点' }).waitFor();
+  const configureStep = async (index, label) => {
+    await sequence.getByRole('textbox', { name: new RegExp(`第 ${index} 步名称`) }).fill(label);
+    const picker = sequence.getByRole('combobox', { name: new RegExp(`第 ${index} 步候选人`) });
+    await picker.press('ArrowDown');
+    await page.getByRole('option', { name: '验收管理员（batch-admin）', exact: true, selected: false }).click();
+    await picker.press('Escape');
+  };
+  await configureStep(1, '人工复核');
+  await sequence.getByRole('button', { name: '添加审批节点', exact: true }).click();
+  await configureStep(2, '材料初审');
+  await sequence.getByRole('button', { name: '上移第 2 步' }).click();
+  await sequence.getByRole('button', { name: '应用到编辑区', exact: true }).click();
+  await page.getByRole('dialog', { name: '应用顺序审批配置', exact: true })
+    .getByRole('button', { name: '替换编辑区', exact: true }).click();
+  await editFlow.getByRole('button', { name: '配置顺序审批', exact: true }).click();
+  check(await sequence.getByRole('textbox', { name: /第 1 步名称/ }).inputValue() === '材料初审', 'Saved order must reload in designer');
+  check(await sequence.getByRole('textbox', { name: /第 2 步名称/ }).inputValue() === '人工复核', 'Second step must reload in designer');
+  await sequence.getByRole('button', { name: '返回源码', exact: true }).click();
   await editFlow.getByRole('button', { name: '保存草稿', exact: true }).click();
   await editFlow.waitFor({ state: 'hidden' });
   await publishWorkflow(2);
@@ -828,9 +848,10 @@ async page => {
     const dialog = page.getByRole('dialog', { name: dialogName, exact: true });
     await dialog.getByRole('textbox').fill('审批联验意见');
     await dialog.getByRole('button', { name: '确定', exact: true }).click();
-    await task.waitFor({ state: 'hidden' });
+    await task.getByText(title, { exact: true }).waitFor({ state: 'hidden' });
   };
   await actOnTask('WF-DEMO-1', '人工审批', '通过', '审批通过');
+  await actOnTask('WF-DEMO-2', '材料初审', '通过', '审批通过');
   await actOnTask('WF-DEMO-2', '人工复核', '驳回', '驳回流程');
   await definitionsMenu.click();
   await page.getByRole('row').filter({ hasText: 'WF-DEMO-1' }).getByText('已通过', { exact: true }).waitFor();
