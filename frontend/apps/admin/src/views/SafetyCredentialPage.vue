@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus, Refresh } from '@element-plus/icons-vue';
 import type { components } from '@ism/api-client';
+import FileUploadField from '../components/FileUploadField.vue';
 import { useSessionStore } from '../stores/session';
 
 type Credential = components['schemas']['SafetyCredential'];
@@ -129,9 +130,14 @@ async function openCreate() {
 }
 
 async function save() {
+  if (saving.value) return;
   if (!form.credentialNo || !form.personId || !form.title || !form.effectiveDate
       || !form.expiryDate || !form.fileId || (form.kind === 'SPECIAL_WORK' && !form.workType)) {
     ElMessage.warning('请填写凭证编号、人员、名称、有效期和证据文件'); return;
+  }
+  if (form.effectiveDate > form.expiryDate) {
+    ElMessage.warning('生效日期不能晚于到期日期');
+    return;
   }
   saving.value = true;
   try {
@@ -237,20 +243,23 @@ watch(() => session.accessToken, () => {
       </el-table>
       <el-pagination class="pagination" :current-page="filter.page+1" :page-size="filter.size" :total="total" layout="total, prev, pager, next" @current-change="changePage" />
     </el-card>
-    <el-dialog v-model="dialog" title="登记人员安全凭证" width="680px">
-      <el-form label-position="top"><el-row :gutter="18">
+    <el-dialog v-model="dialog" title="登记人员安全凭证" width="min(680px, calc(100vw - 32px))"
+      :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+      <el-form label-position="top" :disabled="saving"><el-row :gutter="18">
         <el-col :span="12"><el-form-item label="凭证编号 *"><el-input v-model="form.credentialNo" /></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="人员 *"><el-select v-model="form.personId" filterable remote :remote-method="searchPersons" placeholder="搜索姓名或人员编码" style="width:100%"><el-option v-for="person in persons" :key="person.id" :label="`${person.name} · ${person.code}`" :value="person.id" /></el-select></el-form-item></el-col>
         <el-col :span="12"><el-form-item label="凭证类别 *"><el-select v-model="form.kind" style="width:100%"><el-option label="安全培训" value="TRAINING" /><el-option label="特种作业凭证" value="SPECIAL_WORK" /></el-select></el-form-item></el-col>
         <el-col v-if="form.kind==='SPECIAL_WORK'" :span="12"><el-form-item label="作业类型 *"><el-select v-model="form.workType" style="width:100%"><el-option v-for="(name,key) in workTypes" :key="key" :label="name" :value="key" /></el-select></el-form-item></el-col>
         <el-col :span="24"><el-form-item label="课程或证书名称 *"><el-input v-model="form.title" /></el-form-item></el-col>
         <template v-if="form.kind==='TRAINING'"><el-col :span="12"><el-form-item label="考试结果 *"><el-switch v-model="form.passed" active-text="通过" inactive-text="未通过" /></el-form-item></el-col><el-col :span="12"><el-form-item label="考试分数"><el-input-number v-model="form.examScore" :min="0" :max="100" :precision="2" /></el-form-item></el-col></template>
-        <el-col :span="12"><el-form-item label="生效日期 *"><el-date-picker v-model="form.effectiveDate" value-format="YYYY-MM-DD" /></el-form-item></el-col>
-        <el-col :span="12"><el-form-item label="到期日期 *"><el-date-picker v-model="form.expiryDate" value-format="YYYY-MM-DD" /></el-form-item></el-col>
-        <el-col :span="12"><el-form-item label="证据文件 ID *"><el-input v-model="form.fileId" /></el-form-item></el-col>
+        <el-col :span="12"><el-form-item label="生效日期 *"><el-date-picker v-model="form.effectiveDate" value-format="YYYY-MM-DD" placeholder="选择生效日期" /></el-form-item></el-col>
+        <el-col :span="12"><el-form-item label="到期日期 *"><el-date-picker v-model="form.expiryDate" value-format="YYYY-MM-DD" placeholder="选择到期日期" /></el-form-item></el-col>
+        <el-col :span="24"><el-form-item label="证据文件" required>
+          <FileUploadField v-if="dialog" v-model="form.fileId" />
+        </el-form-item></el-col>
         <el-col v-if="selectedPerson?.specialWorkType" :span="12"><el-form-item label="人员登记作业类型"><el-input :model-value="workTypes[selectedPerson.specialWorkType as keyof typeof workTypes]" disabled /></el-form-item></el-col>
       </el-row></el-form>
-      <template #footer><el-button @click="dialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="save">登记待审核</el-button></template>
+      <template #footer><el-button :disabled="saving" @click="dialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="save">登记待审核</el-button></template>
     </el-dialog>
   </div>
 </template>

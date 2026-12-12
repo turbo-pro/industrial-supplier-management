@@ -56,6 +56,12 @@ class IamBatchRolesBrowserFixture {
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM saf_person_credential c
+                JOIN res_file_object f ON f.tenant_id=c.tenant_id AND f.id=c.file_id
+                WHERE c.tenant_id=? AND c.person_id=90002 AND c.credential_no='TRAINING-PROOF'
+                  AND c.status='VERIFIED' AND c.version=1 AND f.status='ACTIVE'
+                """, Long.class, f.tenant())).isOne();
         assertThat(jdbc.queryForMap("""
                 SELECT job_title, version, id_number_hash, id_number_masked
                 FROM res_supplier_person WHERE tenant_id=? AND id=90002

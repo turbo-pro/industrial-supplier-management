@@ -188,7 +188,30 @@ async page => {
   await credentialResponse;
   await page.getByRole('button', { name: '核对入场资格', exact: true }).click();
   await page.getByText('人员详情验收：暂不满足入场条件', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '登记凭证', exact: true }).click();
+  const credentialForm = page.getByRole('dialog', { name: '登记人员安全凭证', exact: true });
+  await credentialForm.getByRole('textbox', { name: /凭证编号/ }).fill('TRAINING-PROOF');
+  await credentialForm.getByRole('textbox', { name: /课程或证书名称/ }).fill('入场安全培训');
+  const effectiveDate = credentialForm.getByPlaceholder('选择生效日期', { exact: true });
+  await effectiveDate.fill('2020-01-01');
+  await effectiveDate.press('Tab');
+  const expiryDate = credentialForm.getByPlaceholder('选择到期日期', { exact: true });
+  await expiryDate.fill('2099-12-31');
+  await expiryDate.press('Tab');
+  const upload = page.waitForResponse(r => /\/api\/files\/uploads\/[^/]+\/complete$/.test(new URL(r.url()).pathname) && r.ok());
+  await credentialForm.locator('input[type=file]').setInputFiles({
+    name: 'training-proof.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nTraining proof fixture'),
+  });
+  await upload;
+  await credentialForm.getByText(/training-proof.pdf.*上传完成/).waitFor();
+  await credentialForm.getByRole('button', { name: '登记待审核', exact: true }).click();
+  await credentialForm.waitFor({ state: 'hidden' });
+  const credentialRow = page.getByRole('row').filter({ hasText: 'TRAINING-PROOF' });
+  await credentialRow.getByRole('button', { name: '通过', exact: true }).click();
+  await page.getByRole('dialog', { name: '凭证审核', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
+  await credentialRow.getByText('已审核', { exact: true }).waitFor();
+  await page.getByText('人员详情验收：凭证满足入场条件', { exact: true }).waitFor();
   await page.getByRole('button', { name: '重置', exact: true }).click();
-  await page.getByText('人员详情验收：暂不满足入场条件', { exact: true }).waitFor({ state: 'hidden' });
+  await page.getByText('人员详情验收：凭证满足入场条件', { exact: true }).waitFor({ state: 'hidden' });
 
 }
