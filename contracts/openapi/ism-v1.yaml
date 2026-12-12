@@ -4331,6 +4331,16 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SaveAsset' } } } }
       responses: { '200': { description: Supplier asset created, content: { application/json: { schema: { $ref: '#/components/schemas/AssetResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
   /resources/assets/{id}:
+    get:
+      operationId: getSupplierAsset
+      tags: [SupplierResource]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Supplier asset detail including its handover receipt, content: { application/json: { schema: { $ref: '#/components/schemas/AssetResponse' } } } }
+        '401': { $ref: '#/components/responses/ApiFailure' }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '404': { $ref: '#/components/responses/ApiFailure' }
     put:
       operationId: updateSupplierAsset
       tags: [SupplierResource]

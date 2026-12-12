@@ -98,4 +98,28 @@ async page => {
   });
   check(denied.status() === 403, 'Personnel details must enforce the read action');
 
+  await page.goto(new URL('/resources/assets', page.url()).href);
+  const assetRow = page.getByRole('row').filter({ hasText: 'ASSET-DETAIL' });
+  await assetRow.getByRole('button', { name: '查看资产 交接验收设备 的详情', exact: true }).click();
+  const assetDetail = page.getByRole('dialog', { name: '车辆设备详情', exact: true });
+  await assetDetail.getByText('未交接', { exact: true }).waitFor();
+  await assetDetail.getByText('2027-01-31', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await assetDetail.waitFor({ state: 'hidden' });
+  await assetRow.getByRole('button', { name: '交接离场', exact: true }).click();
+  const receiver = page.getByRole('dialog', { name: '交接离场', exact: true });
+  await receiver.getByRole('textbox').fill('验收接收组');
+  await receiver.getByRole('button', { name: '确定', exact: true }).click();
+  const handover = page.getByRole('dialog', { name: '确认交接', exact: true });
+  await handover.getByRole('textbox').fill('设备与检验资料已交接');
+  await handover.getByRole('button', { name: '确定', exact: true }).click();
+  await page.getByText('交接离场已记录', { exact: true }).waitFor();
+  await assetRow.getByRole('button', { name: '查看资产 交接验收设备 的详情', exact: true }).click();
+  await assetDetail.getByText('验收接收组', { exact: true }).waitFor();
+  await assetDetail.getByText('设备与检验资料已交接', { exact: true }).waitFor();
+  const deniedAsset = await page.request.get(new URL('/api/resources/assets/90004', page.url()).href, {
+    headers: { Authorization: `Bearer ${limitedToken}` },
+  });
+  check(deniedAsset.status() === 403, 'Asset details must enforce the read action');
+
 }

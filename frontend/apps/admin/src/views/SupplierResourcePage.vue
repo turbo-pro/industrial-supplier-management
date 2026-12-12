@@ -12,35 +12,49 @@ const assetForm=reactive({code:'',name:'',supplierId:'',projectId:'',type:'VEHIC
 const personStatuses={PENDING:'待入场',ACTIVE:'在场',SUSPENDED:'已停用',EXITED:'已离场'},assetStatuses={PENDING:'待验收',AVAILABLE:'可用',IN_USE:'使用中',MAINTENANCE:'维修中',RETIRED:'已退役'},assetTypes={VEHICLE:'车辆',EQUIPMENT:'设备',TOOL:'工器具'};
 const availableProjects=computed(()=>projects.value.filter(x=>x.supplierId===(tab.value==='persons'?personForm.supplierId:assetForm.supplierId)));
 let requestVersion=0;
-const personDetailId = ref<string>();
+const detailId = ref<string>();
 const personDetail = ref<Person>();
-const personDetailLoading = ref(false);
-const personDetailError = ref('');
-let personDetailRequest = 0;
-function closePersonDetail() {
-  personDetailRequest++;
-  personDetailId.value = undefined;
+const assetDetail = ref<Asset>();
+const detailTitle = computed(() => tab.value === 'persons' ? '人员详情' : '车辆设备详情');
+const detailLoading = ref(false);
+const detailError = ref('');
+let detailRequest = 0;
+function closeDetail() {
+  detailRequest++;
+  detailId.value = undefined;
   personDetail.value = undefined;
+  assetDetail.value = undefined;
 }
-async function openPersonDetail(id: string) {
-  const request = ++personDetailRequest;
-  personDetailId.value = id;
+async function openDetail(id: string) {
+  const request = ++detailRequest;
+  detailId.value = id;
   personDetail.value = undefined;
-  personDetailLoading.value = true;
-  personDetailError.value = '';
+  assetDetail.value = undefined;
+  detailLoading.value = true;
+  detailError.value = '';
   try {
-    const { data, error } = await session.client.GET('/resources/persons/{id}', { params: { path: { id } } });
-    if (request !== personDetailRequest) return;
-    if (data?.data) personDetail.value = data.data;
-    else personDetailError.value = error?.error.message ?? '人员详情读取失败，请重试';
+    const params = { path: { id } };
+    if (tab.value === 'persons') {
+      const result = await session.client.GET('/resources/persons/{id}', { params });
+      if (request !== detailRequest) return;
+      personDetail.value = result.data?.data;
+      if (personDetail.value) return;
+      detailError.value = result.error?.error.message ?? '人员详情读取失败，请重试';
+    } else {
+      const result = await session.client.GET('/resources/assets/{id}', { params });
+      if (request !== detailRequest) return;
+      assetDetail.value = result.data?.data;
+      if (assetDetail.value) return;
+      detailError.value = result.error?.error.message ?? '车辆设备详情读取失败，请重试';
+    }
   } catch {
-    if (request === personDetailRequest) personDetailError.value = '人员详情读取失败，请重试';
+    if (request === detailRequest) detailError.value = '详情读取失败，请重试';
   } finally {
-    if (request === personDetailRequest) personDetailLoading.value = false;
+    if (request === detailRequest) detailLoading.value = false;
   }
 }
-watch(() => [route.path, session.accessToken], closePersonDetail);
-onBeforeUnmount(closePersonDetail);
+watch(() => [route.path, session.accessToken], closeDetail);
+onBeforeUnmount(closeDetail);
 
 async function load(){
   const version=++requestVersion,currentTab=tab.value;loading.value=true;
@@ -71,13 +85,13 @@ function switchTab(name:string){void router.push(name==='persons'?'/resources/pe
 </script>
 <template><div class="page"><div class="page-heading"><div><h1>{{tab==='persons'?'供应商人员':'车辆设备'}}</h1><p>{{tab==='persons'?'统一登记承包商入场人员、工种和项目归属':'管理车辆、设备和工器具的验收与使用状态'}}</p></div><el-button type="primary" :icon="Plus" @click="openCreate">{{tab==='persons'?'登记人员':'登记资产'}}</el-button></div><el-tabs :model-value="tab" @tab-change="switchTab"><el-tab-pane label="供应商人员" name="persons"/><el-tab-pane label="车辆设备" name="assets"/></el-tabs>
 <el-card shadow="never" class="filter-card"><el-form inline><el-form-item label="关键词"><el-input v-model="query.keyword" clearable :prefix-icon="Search" placeholder="编码、名称、供应商"/></el-form-item><el-form-item label="状态"><el-select v-model="query.status" clearable placeholder="全部状态" style="width:150px"><el-option v-for="(name,key) in (tab==='persons'?personStatuses:assetStatuses)" :key="key" :label="name" :value="key"/></el-select></el-form-item><el-button type="primary" @click="query.page=0;load()">查询</el-button><el-button :icon="Refresh" @click="query.keyword='';query.status='';query.page=0;load()">重置</el-button></el-form></el-card>
-<el-card v-if="tab==='persons'" shadow="never" class="table-card"><PersonalTableViews key="resource.person" table-key="resource.person" :defaults="personDefinitions" @change="personColumns=$event"/><el-table :key="personColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="persons"><el-table-column v-for="column in personColumns.filter(c=>c.visible)" :key="column.key" :label="personDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='name'"><strong>{{row.name}}</strong><div class="subtext">{{row.supplierName}}</div></template><el-tag v-else-if="column.key==='status'">{{personStatuses[row.status as keyof typeof personStatuses]}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column><el-table-column label="操作" width="230" fixed="right"><template #default="{row}"><el-button link type="primary" :aria-label="`查看人员 ${row.name} 的详情`" @click="openPersonDetail(row.id)">详情</el-button><el-button link type="primary" @click="router.push({path:'/safety/credentials',query:{personId:row.id}})">培训凭证</el-button><el-button v-if="row.status==='PENDING'||row.status==='SUSPENDED'" link type="primary" @click="personStatus(row,'ACTIVE')">启用</el-button><el-button v-if="row.status==='ACTIVE'" link type="warning" @click="personStatus(row,'SUSPENDED')">停用</el-button><el-button v-if="row.status!=='EXITED'" link type="danger" @click="personStatus(row,'EXITED')">离场</el-button></template></el-table-column></el-table></el-card>
-<el-card v-else shadow="never" class="table-card"><PersonalTableViews key="resource.asset" table-key="resource.asset" :defaults="assetDefinitions" @change="assetColumns=$event"/><el-table :key="assetColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="assets"><el-table-column v-for="column in assetColumns.filter(c=>c.visible)" :key="column.key" :label="assetDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='name'"><strong>{{row.name}}</strong><div class="subtext">{{row.supplierName}}</div></template><template v-else-if="column.key==='type'">{{assetTypes[row.type as keyof typeof assetTypes]}}</template><el-tag v-else-if="column.key==='status'">{{assetStatuses[row.status as keyof typeof assetStatuses]}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column><el-table-column label="交接离场" width="180"><template #default="{row}"><el-tooltip v-if="row.handedOverAt" :content="`${row.handoverRecipient}：${row.handoverNote}`"><span>{{row.handedOverAt}}</span></el-tooltip><el-button v-else :disabled="row.status==='IN_USE'" link type="primary" @click="handover(row)">交接离场</el-button></template></el-table-column><el-table-column label="操作" width="230" fixed="right"><template #default="{row}"><el-button v-if="!row.handedOverAt && (row.status==='PENDING'||row.status==='MAINTENANCE'||row.status==='IN_USE')" link type="primary" @click="assetStatus(row,'AVAILABLE')">可用</el-button><el-button v-if="!row.handedOverAt && (row.status==='AVAILABLE')" link type="success" @click="assetStatus(row,'IN_USE')">投入使用</el-button><el-button v-if="!row.handedOverAt && (row.status==='AVAILABLE'||row.status==='IN_USE')" link type="warning" @click="assetStatus(row,'MAINTENANCE')">维修</el-button><el-button v-if="!row.handedOverAt && (row.status!=='RETIRED'&&row.status!=='IN_USE')" link type="danger" @click="assetStatus(row,'RETIRED')">退役</el-button></template></el-table-column></el-table></el-card>
-<el-drawer :model-value="!!personDetailId" title="人员详情" size="min(520px, 100vw)" @close="closePersonDetail">
-  <p v-if="personDetailLoading" role="status">正在读取人员详情…</p>
-  <div v-else-if="personDetailError">
-    <el-alert :title="personDetailError" type="error" :closable="false" show-icon />
-    <el-button v-if="personDetailId" @click="openPersonDetail(personDetailId)">重试读取人员详情</el-button>
+<el-card v-if="tab==='persons'" shadow="never" class="table-card"><PersonalTableViews key="resource.person" table-key="resource.person" :defaults="personDefinitions" @change="personColumns=$event"/><el-table :key="personColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="persons"><el-table-column v-for="column in personColumns.filter(c=>c.visible)" :key="column.key" :label="personDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='name'"><strong>{{row.name}}</strong><div class="subtext">{{row.supplierName}}</div></template><el-tag v-else-if="column.key==='status'">{{personStatuses[row.status as keyof typeof personStatuses]}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column><el-table-column label="操作" width="230" fixed="right"><template #default="{row}"><el-button link type="primary" :aria-label="`查看人员 ${row.name} 的详情`" @click="openDetail(row.id)">详情</el-button><el-button link type="primary" @click="router.push({path:'/safety/credentials',query:{personId:row.id}})">培训凭证</el-button><el-button v-if="row.status==='PENDING'||row.status==='SUSPENDED'" link type="primary" @click="personStatus(row,'ACTIVE')">启用</el-button><el-button v-if="row.status==='ACTIVE'" link type="warning" @click="personStatus(row,'SUSPENDED')">停用</el-button><el-button v-if="row.status!=='EXITED'" link type="danger" @click="personStatus(row,'EXITED')">离场</el-button></template></el-table-column></el-table></el-card>
+<el-card v-else shadow="never" class="table-card"><PersonalTableViews key="resource.asset" table-key="resource.asset" :defaults="assetDefinitions" @change="assetColumns=$event"/><el-table :key="assetColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="assets"><el-table-column v-for="column in assetColumns.filter(c=>c.visible)" :key="column.key" :label="assetDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='name'"><strong>{{row.name}}</strong><div class="subtext">{{row.supplierName}}</div></template><template v-else-if="column.key==='type'">{{assetTypes[row.type as keyof typeof assetTypes]}}</template><el-tag v-else-if="column.key==='status'">{{assetStatuses[row.status as keyof typeof assetStatuses]}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column><el-table-column label="交接离场" width="180"><template #default="{row}"><el-tooltip v-if="row.handedOverAt" :content="`${row.handoverRecipient}：${row.handoverNote}`"><span>{{row.handedOverAt}}</span></el-tooltip><el-button v-else :disabled="row.status==='IN_USE'" link type="primary" @click="handover(row)">交接离场</el-button></template></el-table-column><el-table-column label="操作" width="230" fixed="right"><template #default="{row}"><el-button link type="primary" :aria-label="`查看资产 ${row.name} 的详情`" @click="openDetail(row.id)">详情</el-button><el-button v-if="!row.handedOverAt && (row.status==='PENDING'||row.status==='MAINTENANCE'||row.status==='IN_USE')" link type="primary" @click="assetStatus(row,'AVAILABLE')">可用</el-button><el-button v-if="!row.handedOverAt && (row.status==='AVAILABLE')" link type="success" @click="assetStatus(row,'IN_USE')">投入使用</el-button><el-button v-if="!row.handedOverAt && (row.status==='AVAILABLE'||row.status==='IN_USE')" link type="warning" @click="assetStatus(row,'MAINTENANCE')">维修</el-button><el-button v-if="!row.handedOverAt && (row.status!=='RETIRED'&&row.status!=='IN_USE')" link type="danger" @click="assetStatus(row,'RETIRED')">退役</el-button></template></el-table-column></el-table></el-card>
+<el-drawer :model-value="!!detailId" :title="detailTitle" size="min(520px, 100vw)" @close="closeDetail">
+  <p v-if="detailLoading" role="status">正在读取{{ detailTitle }}…</p>
+  <div v-else-if="detailError">
+    <el-alert :title="detailError" type="error" :closable="false" show-icon />
+    <el-button v-if="detailId" @click="openDetail(detailId)">重试读取{{ detailTitle }}</el-button>
   </div>
   <el-descriptions v-else-if="personDetail" :column="1" border>
     <el-descriptions-item label="人员编码">{{ personDetail.code }}</el-descriptions-item>
@@ -89,6 +103,21 @@ function switchTab(name:string){void router.push(name==='persons'?'/resources/pe
     <el-descriptions-item label="岗位">{{ personDetail.jobTitle || '—' }}</el-descriptions-item>
     <el-descriptions-item label="状态">{{ personStatuses[personDetail.status] }}</el-descriptions-item>
     <el-descriptions-item label="状态原因">{{ personDetail.statusReason || '—' }}</el-descriptions-item>
+  </el-descriptions>
+  <el-descriptions v-else-if="assetDetail" :column="1" border>
+    <el-descriptions-item label="资产编码">{{ assetDetail.code }}</el-descriptions-item>
+    <el-descriptions-item label="名称">{{ assetDetail.name }}</el-descriptions-item>
+    <el-descriptions-item label="类型">{{ assetTypes[assetDetail.type] }}</el-descriptions-item>
+    <el-descriptions-item label="供应商">{{ assetDetail.supplierName }}</el-descriptions-item>
+    <el-descriptions-item label="所属项目">{{ assetDetail.projectCode || '—' }}</el-descriptions-item>
+    <el-descriptions-item label="检验有效期">{{ assetDetail.inspectionExpiryDate || '—' }}</el-descriptions-item>
+    <el-descriptions-item label="状态">{{ assetStatuses[assetDetail.status] }}</el-descriptions-item>
+    <el-descriptions-item label="交接状态">{{ assetDetail.handedOverAt ? '已交接离场' : '未交接' }}</el-descriptions-item>
+    <template v-if="assetDetail.handedOverAt">
+      <el-descriptions-item label="交接时间">{{ assetDetail.handedOverAt.replace('T', ' ').slice(0, 19) }}</el-descriptions-item>
+      <el-descriptions-item label="接收人或单位">{{ assetDetail.handoverRecipient }}</el-descriptions-item>
+      <el-descriptions-item label="交接说明">{{ assetDetail.handoverNote }}</el-descriptions-item>
+    </template>
   </el-descriptions>
 </el-drawer>
 <el-dialog v-model="dialog" :title="tab==='persons'?'登记供应商人员':'登记车辆设备'" width="720px"><el-form v-if="tab==='persons'" label-position="top"><el-row :gutter="18"><el-col :span="12"><el-form-item label="人员编码 *"><el-input v-model="personForm.code"/></el-form-item></el-col><el-col :span="12"><el-form-item label="姓名 *"><el-input v-model="personForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="personForm.supplierId" filterable style="width:100%"><el-option v-for="s in suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="personForm.projectId" clearable style="width:100%"><el-option v-for="p in availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="证件类型"><el-select v-model="personForm.idType"><el-option label="居民身份证" value="NATIONAL_ID"/><el-option label="护照" value="PASSPORT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col><el-col :span="16"><el-form-item label="证件号码 *"><el-input v-model="personForm.idNumber"/></el-form-item></el-col><el-col :span="8"><el-form-item label="手机"><el-input v-model="personForm.mobile"/></el-form-item></el-col><el-col :span="8"><el-form-item label="岗位"><el-input v-model="personForm.jobTitle"/></el-form-item></el-col><el-col :span="8"><el-form-item label="工种"><el-input v-model="personForm.tradeType"/></el-form-item></el-col><el-col :span="12"><el-form-item label="特种作业类型"><el-select v-model="personForm.specialWorkType" clearable placeholder="普通岗位无需选择" style="width:100%"><el-option label="电工作业" value="ELECTRICAL"/><el-option label="焊接作业" value="WELDING"/><el-option label="高处作业" value="WORK_AT_HEIGHT"/><el-option label="其他" value="OTHER"/></el-select></el-form-item></el-col></el-row></el-form><el-form v-else label-position="top"><el-row :gutter="18"><el-col :span="12"><el-form-item label="资产编码 *"><el-input v-model="assetForm.code"/></el-form-item></el-col><el-col :span="12"><el-form-item label="资产名称 *"><el-input v-model="assetForm.name"/></el-form-item></el-col><el-col :span="12"><el-form-item label="供应商 *"><el-select v-model="assetForm.supplierId" filterable style="width:100%"><el-option v-for="s in suppliers" :key="s.id" :label="s.name" :value="s.id"/></el-select></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目"><el-select v-model="assetForm.projectId" clearable style="width:100%"><el-option v-for="p in availableProjects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="资产类型"><el-select v-model="assetForm.type"><el-option label="车辆" value="VEHICLE"/><el-option label="设备" value="EQUIPMENT"/><el-option label="工器具" value="TOOL"/></el-select></el-form-item></el-col><el-col :span="8"><el-form-item label="车牌号"><el-input v-model="assetForm.plateNo"/></el-form-item></el-col><el-col :span="8"><el-form-item label="出厂编号"><el-input v-model="assetForm.serialNo"/></el-form-item></el-col><el-col :span="8"><el-form-item label="品牌"><el-input v-model="assetForm.brand"/></el-form-item></el-col><el-col :span="8"><el-form-item label="型号"><el-input v-model="assetForm.model"/></el-form-item></el-col><el-col :span="8"><el-form-item label="检验到期日"><el-date-picker v-model="assetForm.inspectionExpiryDate" value-format="YYYY-MM-DD"/></el-form-item></el-col></el-row></el-form><template #footer><el-button @click="dialog=false">取消</el-button><el-button type="primary" @click="save">确认登记</el-button></template></el-dialog><el-pagination style="margin-top:16px" :current-page="query.page+1" :total="total" :page-size="query.size" layout="total, prev, pager, next" @current-change="(page:number)=>{query.page=page-1;load()}"/></div></template>
