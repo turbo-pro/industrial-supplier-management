@@ -46,3 +46,5 @@
 
 
 2026-10-30后续：本节所列新模式旧项目写入口门禁已由[规范入口与组织只读权限专项](project-entry-review.md)收口，并补PROJECT全局搜索总览权限。未归类历史租户、其余现场模块及打印/导出等仍不计完整场站验收；不将旧门禁记录解读为仍已开放新模式旧写入口。
+
+2026-12-12，GAP-02 / B1-07、B1-12 / SITE-AT-002 项目工作区。首次进入时根据未筛选的 GET /site-preferences/options 判断是否仅有一个授权场站。唯一候选通过原 POST /site-context 签发和重新校验，成功后隐藏切换器。多场站由用户选择，签发失败或过期保留重新进入入口。无迁移或接口变更，可回退页面和测试提交。管理端构建、模拟 Chrome 3/3、真实 Chrome 与隔离 MySQL 1/1 通过。真实场景先手动切换两个场站，停用其一后重新打开工作区，自动进入剩余场站并读取原项目。证据见 output/site-project-single-entry-ui.log 和 output/playwright/site-project-e2e-1797054748982/database-assertions.txt。默认 Playwright 浏览器缺失，模拟验收改用本机 Chrome。全局切换和最近使用仍待。

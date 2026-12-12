@@ -31,7 +31,38 @@ function fail(result:{response:Response;error?:{error:{message:string}}}){const 
   needsSiteRecovery.value = result.response.status === 403;
   if (needsSiteRecovery.value) void sites();
  }error.value=message;}
-async function sites(page=0){const generation=++siteSearch;optionError.value='';try{const r=await session.client.GET('/site-preferences/options',{params:{query:{q:siteQuery.value,page,size:20}}});if(!mounted||generation!==siteSearch)return;if(r.error||!r.data?.data){optionError.value=r.error?.error.message??'接口未返回完整资料，请重试';return;}options.value=r.data.data.items;sitePage.value=page;siteTotal.value=r.data.data.total;}catch{if(mounted&&generation===siteSearch)optionError.value='候选场站读取失败，请重新查询';}}
+const singleSite = ref(false);
+const loadingSites = ref(false);
+async function sites(page = 0, initial = false) {
+  const generation = ++siteSearch;
+  optionError.value = '';
+  loadingSites.value = true;
+  try {
+    const result = await session.client.GET('/site-preferences/options', {
+      params: { query: { q: initial ? '' : siteQuery.value, page, size: 20 } },
+    });
+    if (!mounted || generation !== siteSearch) return;
+    if (result.error || !result.data?.data) {
+      optionError.value = result.error?.error.message ?? '接口未返回完整资料，请重试';
+      return;
+    }
+    const { items, total } = result.data.data;
+    options.value = items;
+    sitePage.value = page;
+    siteTotal.value = total;
+    if (initial) {
+      singleSite.value = total === 1 && items.length === 1;
+      if (singleSite.value) {
+        selected.value = items[0]?.id;
+        void enter();
+      }
+    }
+  } catch {
+    if (mounted && generation === siteSearch) optionError.value = '候选场站读取失败，请重新查询';
+  } finally {
+    if (mounted && generation === siteSearch) loadingSites.value = false;
+  }
+}
 async function enter(){if(busy.value||saving.value)return;busy.value=true;clear();const generation=epoch;error.value='';notice.value='';try{const r=await session.client.POST('/site-context',{body:{siteId:selected.value??null}});if(!mounted||generation!==epoch)return;if(r.error||!r.data?.data){fail(r);return;}context.value=r.data.data;needsSiteRecovery.value=false;query.page=0;query.keyword='';query.status=undefined;
  timer=setTimeout(()=>{clear();error.value='场站会话已过期，请重新进入；未确认的保存结果请在重新进入后核对项目编码。';},Math.max(0,Date.parse(r.data.data.expiresAt)-Date.now()));await load();}catch{if(mounted&&generation===epoch){clear();error.value='进入失败，请重新选择场站';}}finally{if(mounted)busy.value=false;}}
 async function load(){if(!context.value||saving.value)return;const generation=++epoch,header={'X-Site-Context':context.value.contextToken};loading.value=true;listError.value=false;error.value='';rows.value=[];total.value=0;detail.value=undefined;
@@ -52,8 +83,8 @@ async function save(){if(!context.value||saving.value||unknown.value)return;
 async function status(next:components['schemas']['ProjectStatus']){if(!context.value||!detail.value||saving.value||unknown.value)return;const target=detail.value,generation=epoch,token=context.value.contextToken;let reason:string|undefined;
  try{reason=['SUSPENDED','CANCELLED'].includes(next)?(await ElMessageBox.prompt('请填写原因','项目状态变更',{inputPattern:/\S+/,inputErrorMessage:'必须填写原因'})).value:undefined;if(!reason)await ElMessageBox.confirm(`确认将项目改为“${states[next]}”？`,'项目状态确认');}catch{return;}
  if(!context.value||generation!==epoch||detail.value?.id!==target.id)return;saving.value=true;error.value='';notice.value='';try{const r=await session.client.POST('/site-projects/{id}/status',{params:{path:{id:target.id},header:{'X-Site-Context':token}},body:{status:next,reason,version:target.version}});if(!mounted||generation!==epoch)return;if(r.error||!r.data?.data){if(r.response.status>=500){unknown.value=true;error.value='结果尚未确认，请关闭表单并重新查询，按项目编码核对后再操作。';}else fail(r);return;}const changed=r.data.data;detail.value=changed;rows.value=rows.value.map(row=>row.id===target.id?{...row,status:changed.status,version:changed.version,updatedAt:changed.updatedAt}:row);notice.value='项目状态已更新';}catch{if(mounted&&generation===epoch)unknown.value=true;}finally{if(mounted)saving.value=false;}if(unknown.value)error.value='状态结果尚未确认，请重新查询核对。';}
-watch(()=>session.accessToken,()=>{clear();siteSearch++;supplierSearch++;needsSiteRecovery.value=false;options.value=[];suppliers.value=[];selected.value=undefined;error.value='';notice.value='';if(session.accessToken)void sites();});
-onMounted(()=>{void sites();});onBeforeUnmount(()=>{mounted=false;clear();siteSearch++;supplierSearch++;});
+watch(()=>session.accessToken,()=>{clear();siteSearch++;supplierSearch++;needsSiteRecovery.value=false;options.value=[];suppliers.value=[];selected.value=undefined;error.value='';notice.value='';singleSite.value=false;loadingSites.value=false;if(session.accessToken)void sites(0,true);});
+onMounted(()=>{void sites(0,true);});onBeforeUnmount(()=>{mounted=false;clear();siteSearch++;supplierSearch++;});
 </script>
 <template>
 <section class="site-project-page">
@@ -63,11 +94,16 @@ onMounted(()=>{void sites();});onBeforeUnmount(()=>{mounted=false;clear();siteSe
   <el-button @click="sites()">刷新可用场站</el-button>
   <el-button v-if="props.canViewOrganizationProjects" @click="emit('openOrganizationOverview')">在组织总览查看历史项目</el-button>
  </div>
- <el-card shadow="never"><el-form label-position="top" @submit.prevent="sites(0)"><el-form-item label="搜索授权场站"><el-input v-model="siteQuery" aria-label="搜索授权场站" maxlength="100" :disabled="busy||saving"/></el-form-item><el-button native-type="submit" :disabled="busy||saving">查询场站</el-button></el-form>
+ <el-card shadow="never">
+ <p v-if="loadingSites" role="status">正在读取授权场站…</p>
+ <p v-else-if="singleSite && busy && !context" role="status">正在进入唯一授权场站…</p>
+ <template v-if="!(singleSite && (context || busy))">
+ <el-form label-position="top" @submit.prevent="sites(0)"><el-form-item label="搜索授权场站"><el-input v-model="siteQuery" aria-label="搜索授权场站" maxlength="100" :disabled="busy||saving"/></el-form-item><el-button native-type="submit" :disabled="busy||saving">查询场站</el-button></el-form>
  <el-alert v-if="optionError" :title="optionError" type="error" :closable="false"/>
  <el-form label-position="top" class="site-choice" @submit.prevent="enter"><el-form-item label="经营场站"><el-select v-model="selected" clearable :disabled="busy||saving" aria-label="经营场站" placeholder="使用有效首选或唯一授权场站"><el-option v-for="s in options" :key="s.id" :value="s.id" :label="`${s.name}（${s.code}）`"/></el-select></el-form-item><el-button native-type="submit" type="primary" :loading="busy" :disabled="saving">进入场站</el-button></el-form>
- <p v-if="!options.length&&!optionError">没有可选场站时，请联系管理员核对组织归属和场站权限。</p>
+ <p v-if="!options.length&&!optionError&&!loadingSites">没有可选场站时，请联系管理员核对组织归属和场站权限。</p>
  <el-pagination v-if="siteTotal>20" :current-page="sitePage+1" :total="siteTotal" :page-size="20" layout="prev, next" :disabled="busy||saving" @current-change="sites($event-1)"/>
+ </template>
  <p v-if="context" role="status">当前场站：{{context.site.name}}（{{context.site.code}}）</p></el-card>
  <template v-if="context">
  <el-form label-position="top" class="filters" @submit.prevent="query.page=0;load()"><el-form-item label="项目关键词"><el-input v-model="query.keyword" aria-label="项目关键词" maxlength="100" :disabled="loading||saving"/></el-form-item><el-form-item label="项目状态"><el-select v-model="query.status" clearable aria-label="项目状态" :disabled="loading||saving"><el-option v-for="(name,key) in states" :key="key" :value="key" :label="name"/></el-select></el-form-item><div class="actions"><el-button native-type="submit" :loading="loading" :disabled="saving">查询项目</el-button><el-button :disabled="loading||saving" @click="query.keyword='';query.status=undefined;query.page=0;load()">重置查询</el-button><el-button type="primary" :disabled="loading||saving||unknown||!access.canManage" @click="create">新建场站项目</el-button></div></el-form>

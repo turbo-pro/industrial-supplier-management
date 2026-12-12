@@ -31,6 +31,14 @@ async page => {
  await area.getByRole('button',{name:'刷新可用场站',exact:true}).waitFor();
  await area.locator('.site-choice .el-select__wrapper').click();
  await page.getByRole('option',{name:'第一工厂（MAIN_SITE）',exact:true}).waitFor();
+ await management.goto(base+'/projects/site-ledger');
+ const singleSite = management.locator('.site-project-page');
+ await singleSite.getByText('当前场站：第一工厂（MAIN_SITE）', { exact: true }).waitFor();
+ await singleSite.getByText('BROWSER-SITE', { exact: true }).waitFor();
+ if (await singleSite.getByRole('button', { name: '进入场站', exact: true }).count()) {
+   throw new Error('Single-site workspace should not display a site switcher');
+ }
+ await management.goto(base+'/system/sites');
  if(await page.getByRole('option',{name:'第二工厂（SECOND-SITE）',exact:true}).count())throw new Error('Disabled site remained available');
  const historyResponse=management.waitForResponse(response=>{
    const url=new URL(response.url());
