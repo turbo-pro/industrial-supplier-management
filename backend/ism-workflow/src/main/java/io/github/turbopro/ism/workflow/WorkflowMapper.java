@@ -84,6 +84,16 @@ public interface WorkflowMapper extends TenantScopedMapper {
         """)
     WorkflowModels.InstanceRow instanceById(long tenantId, long id);
 
+    @Select("""
+        SELECT id,definition_id,definition_version,process_instance_id,starter_id,business_type,business_id,
+               status,result,started_at,finished_at FROM wf_business_instance
+        WHERE tenant_id=#{tenantId} AND starter_id=#{actorId} AND id=#{id} FOR UPDATE
+        """)
+    WorkflowModels.InstanceRow lockInstanceStartedBy(long tenantId, long actorId, long id);
+
+    @Select("SELECT status FROM wf_business_instance WHERE tenant_id=#{tenantId} AND process_instance_id=#{processId} FOR UPDATE")
+    String lockInstanceStatus(long tenantId, String processId);
+
     record ActorName(String id, String displayName) {}
     @Select("""
         <script>

@@ -31,7 +31,8 @@ public final class WorkflowModels {
     public record MonitorPage(List<MonitorRow> items, boolean hasNext) {}
     public record TimelineNode(String id, String name, String assignee, String assigneeName, String status,
                                Decision decision, String comment, LocalDateTime startedAt, LocalDateTime finishedAt) {}
-    public record InstanceTimeline(InstanceView instance, List<TimelineNode> nodes, boolean truncated) {}
+    public record InstanceTimeline(InstanceView instance, List<TimelineNode> nodes, boolean truncated, String withdrawalReason) {}
     public enum Decision { APPROVE, REJECT }
+    public record WithdrawInstance(@NotBlank @Size(max=500) String reason) {}
     public record CompleteTask(@NotNull Decision decision,@Size(max=500) String comment) {}
 }

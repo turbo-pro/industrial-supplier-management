@@ -266,7 +266,7 @@ onMounted(loadWorkspace);
       </el-table>
     </el-card>
 
-    <WorkflowInstanceTimeline v-if="timelineTarget" :key="timelineTarget" :instance-id="timelineTarget" @close="timelineTarget = undefined" />
+    <WorkflowInstanceTimeline v-if="timelineTarget" :key="timelineTarget" :instance-id="timelineTarget" @close="timelineTarget = undefined" @changed="loadInstances" />
     <WorkflowVersionHistory v-if="historyTarget" :definition-id="historyTarget.id" :definition-name="historyTarget.name"
       :current-version="historyTarget.currentVersion" @close="historyTarget = undefined" @copy="copyPublishedXml" />
 

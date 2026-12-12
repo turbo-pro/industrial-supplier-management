@@ -3,6 +3,7 @@ package io.github.turbopro.ism.workflow;
 import io.github.turbopro.ism.common.api.error.*;
 import io.github.turbopro.ism.common.infrastructure.tenant.TenantContext;
 import io.github.turbopro.ism.operation.OperationIdGenerator;
+import org.flowable.common.engine.api.FlowableObjectNotFoundException;
 import org.flowable.engine.*;
 import org.flowable.engine.task.Comment;
 import org.flowable.task.api.history.HistoricTaskInstance;
@@ -47,13 +48,38 @@ public class WorkflowService {
         return timeline(mapper.instanceById(tenantId, id), tenantId);
     }
 
+    @Transactional
+    public WorkflowModels.InstanceView withdrawMyInstance(long id, WorkflowModels.WithdrawInstance command) {
+        var identity = TenantContext.require();
+        var row = mapper.lockInstanceStartedBy(identity.tenantId(), identity.actorId(), id);
+        if (row == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
+        if (!"RUNNING".equals(row.status())) throw new ApiException(CommonErrorCode.CONFLICT, "只可撤回审批中的流程");
+        String processId = row.processInstanceId();
+        try {
+            tasks.addComment(null, processId, "ISM_WITHDRAW", command.reason().strip());
+            runtime.deleteProcessInstance(processId, "CANCELLED");
+        } catch (FlowableObjectNotFoundException exception) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "流程已结束，请刷新查阅结果");
+        }
+        if (mapper.finishInstance(identity.tenantId(), processId, "CANCELLED", "CANCELLED") != 1) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "流程状态已变更，请刷新后核对");
+        }
+        return instance(mapper.instanceById(identity.tenantId(), id));
+    }
+
     private WorkflowModels.InstanceTimeline timeline(WorkflowModels.InstanceRow row, long tenantId) {
         if (row == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
         int limit = 200;
         var historyRows = history.createHistoricTaskInstanceQuery()
                 .taskTenantId(Long.toString(tenantId)).processInstanceId(row.processInstanceId())
                 .orderByHistoricTaskInstanceStartTime().desc().orderByTaskId().desc().listPage(0, limit + 1);
-        if (historyRows.isEmpty()) return new WorkflowModels.InstanceTimeline(instance(row), List.of(), false);
+        String withdrawalReason = "CANCELLED".equals(row.status())
+                ? tasks.getProcessInstanceComments(row.processInstanceId(), "ISM_WITHDRAW").stream()
+                    .max(Comparator.comparing(Comment::getTime)).map(Comment::getFullMessage).orElse(null)
+                : null;
+        if (historyRows.isEmpty()) {
+            return new WorkflowModels.InstanceTimeline(instance(row), List.of(), false, withdrawalReason);
+        }
 
         var actors = historyRows.stream().limit(limit).map(HistoricTaskInstance::getAssignee)
                 .filter(Objects::nonNull).filter(value -> value.matches("[1-9][0-9]{0,18}")
@@ -72,7 +98,7 @@ public class WorkflowService {
         var nodes = historyRows.stream().limit(limit).map(task -> timelineNode(task, comments.get(task.getId()), names)).toList();
         var chronologicalNodes = new ArrayList<>(nodes);
         Collections.reverse(chronologicalNodes);
-        return new WorkflowModels.InstanceTimeline(instance(row), chronologicalNodes, historyRows.size() > limit);
+        return new WorkflowModels.InstanceTimeline(instance(row), chronologicalNodes, historyRows.size() > limit, withdrawalReason);
     }
 
     private WorkflowModels.TimelineNode timelineNode(HistoricTaskInstance task, Comment comment, Map<String, String> names) {
@@ -128,11 +154,15 @@ public class WorkflowService {
     @Transactional
     public void complete(String taskId, WorkflowModels.CompleteTask command) {
         var identity = TenantContext.require();
+        String processId = requireTask(taskId, identity.tenantId()).getProcessInstanceId();
+        String status = mapper.lockInstanceStatus(identity.tenantId(), processId);
+        if (status != null && !"RUNNING".equals(status)) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "流程已结束，请刷新待办");
+        }
         Task task = requireTask(taskId, identity.tenantId());
         if (!Long.toString(identity.actorId()).equals(task.getAssignee())) {
             throw new ApiException(CommonErrorCode.FORBIDDEN, "请先认领待办");
         }
-        String processId = task.getProcessInstanceId();
         String remark = Objects.toString(command.comment(), "").trim();
         tasks.addComment(taskId, processId, "ISM_" + command.decision().name(), remark);
         if (command.decision() == WorkflowModels.Decision.REJECT) {

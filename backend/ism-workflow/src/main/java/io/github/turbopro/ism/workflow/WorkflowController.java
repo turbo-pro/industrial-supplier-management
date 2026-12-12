@@ -48,6 +48,13 @@ public class WorkflowController {
         return responses.success(service.myInstanceTimeline(id));
     }
 
+    @PostMapping("/instances/my/{id}/withdraw")
+    @RequiresPermission("workflow:instance:start")
+    public ApiResponse<WorkflowModels.InstanceView> withdrawMyInstance(
+            @PathVariable @Positive long id, @RequestBody @Valid WorkflowModels.WithdrawInstance command) {
+        return responses.success(service.withdrawMyInstance(id, command));
+    }
+
     @GetMapping("/instances/monitor")
     @RequiresPermission("workflow:instance:monitor")
     public ApiResponse<WorkflowModels.MonitorPage> monitorInstances(

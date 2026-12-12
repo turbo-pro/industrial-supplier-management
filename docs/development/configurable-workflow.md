@@ -82,3 +82,9 @@ B2-12/13 「流程定义 → 我的发起 → 办理历程」查询当前租户�
 B2-12 「流程中心 → 流程监控」使用专项权限 workflow:instance:monitor，提供本租户跨发起人的实例查询及只读历程。GET /api/workflows/instances/monitor 支持按流程名称或业务编号检索、按状态与结果筛选及每页 20 条。GET /api/workflows/instances/monitor/{id}/timeline 复用流程节点历程。两个接口均以会话租户限定范围。V113 新增菜单与专项权限，其他角色由租户管理员按需授权。撤下应用入口可保留迁移和既有实例记录。
 
 2026-12-13 管理端构建、真实 Chrome、Flowable 和隔离 MySQL 通过。覆盖菜单进入、按关键词和审批中状态查询其他发起人的实例、打开节点历程、筛选已驳回及普通发起人访问监控接口被拒绝。证据见 output/playwright/iam-batch-roles-e2e-1797118871228/database-assertions.txt。多页数据及跨租户组合未单独联验。异常处置与回调状态继续待交付。
+
+## 发起人撤回
+
+B2-12/13 在「我的发起 → 办理历程」撤回仍在审批中的实例。POST /api/workflows/instances/my/{id}/withdraw 校验租户和发起人及 1–500 字原因。撤回与任务办理使用同一实例锁，撤回在同一事务内取消引擎待办并写入终态和撤回原因。详情保留原因及节点历史。撤回只影响通用流程实例，独立业务状态回写待接入。无迁移，撤下入口及接口可留存已撤回记录。
+
+2026-12-13 管理端构建、真实 Chrome、Flowable 和隔离 MySQL 通过。覆盖其他发起人被拒绝、本人撤回、原因回查、重复撤回被拒绝、待办移出及隔离库终态。证据见 output/playwright/iam-batch-roles-e2e-1797119262957/database-assertions.txt。撤回与办理并发争抢未单独联验。

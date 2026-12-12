@@ -905,6 +905,28 @@ async page => {
   check(deniedVersion.status() === 403, 'Published version must require definition view permission');
   const missingVersion = await page.request.get(historyUrl + '/999', { headers: standardHeaders });
   check(missingVersion.status() === 404, 'Unknown version must return 404');
+  await beginWorkflow('WF-WITHDRAW');
+  const withdrawnRow = page.getByRole('row').filter({ hasText: 'WF-WITHDRAW' });
+  const activeTimeline = page.waitForResponse(response => response.url().endsWith('/timeline') && response.ok());
+  await withdrawnRow.getByRole('button', { name: '办理历程', exact: true }).click();
+  const withdrawId = (await (await activeTimeline).json()).data.instance.id;
+  const withdrawUrl = new URL(`/api/workflows/instances/my/${withdrawId}/withdraw`, page.url()).href;
+  const reason = '业务资料有误，撤回后重新核对';
+  const deniedWithdraw = await page.request.post(withdrawUrl, { headers: { Authorization: `Bearer ${approverToken}` }, data: { reason } });
+  check(deniedWithdraw.status() === 404, 'Only the starter may withdraw an active instance');
+  await timeline.getByRole('button', { name: '撤回流程', exact: true }).click();
+  const withdrawPrompt = page.getByRole('dialog', { name: '撤回流程', exact: true });
+  await withdrawPrompt.getByRole('textbox').fill(reason);
+  await withdrawPrompt.getByRole('button', { name: '确认撤回', exact: true }).click();
+  await timeline.getByText(reason, { exact: true }).waitFor();
+  await withdrawnRow.getByText('已取消', { exact: true }).waitFor();
+  const repeatedWithdraw = await page.request.post(withdrawUrl, { headers: standardHeaders, data: { reason } });
+  check(repeatedWithdraw.status() === 409, 'Withdrawn instances cannot be withdrawn twice');
+  const tasksAfterWithdraw = await page.request.get(new URL('/api/workflows/tasks/my', page.url()).href, { headers: standardHeaders });
+  check(tasksAfterWithdraw.ok() && !(await tasksAfterWithdraw.json()).data.some(task => task.businessId === 'WF-WITHDRAW'),
+    'Withdrawing a workflow must remove its active tasks');
+  await page.keyboard.press('Escape');
+  await timeline.waitFor({ state: 'hidden' });
   const foreignStart = await page.request.post(new URL('/api/workflows/instances', page.url()).href, {
     headers: { Authorization: `Bearer ${approverToken}` }, data: { definitionCode: 'supplier_review', businessId: 'WF-MONITOR-OTHER' },
   });

@@ -89,6 +89,14 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM wf_business_instance i
+                JOIN ACT_HI_COMMENT c ON c.PROC_INST_ID_=i.process_instance_id AND c.TYPE_='ISM_WITHDRAW'
+                WHERE i.tenant_id=? AND i.business_id='WF-WITHDRAW' AND i.starter_id=?
+                  AND i.status='CANCELLED' AND i.result='CANCELLED' AND i.finished_at IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM ACT_RU_TASK t WHERE t.PROC_INST_ID_=i.process_instance_id)
+                """, Long.class, f.tenant(), f.admin())).isOne();
+
+        assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM wf_business_instance
                 WHERE tenant_id=? AND business_id='WF-MONITOR-OTHER'
                   AND starter_id=? AND definition_version=2 AND status='RUNNING'

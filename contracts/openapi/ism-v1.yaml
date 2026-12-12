@@ -3743,6 +3743,14 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: Starter-scoped workflow timeline with up to 200 recent nodes, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceTimelineResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
+  /workflows/instances/my/{id}/withdraw:
+    post:
+      operationId: withdrawMyWorkflowInstance
+      tags: [Workflow]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WithdrawWorkflowInstance' } } } }
+      responses: { '200': { description: Instance withdrawn by its starter, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/instances/monitor:
     get:
       operationId: listWorkflowMonitorInstances
@@ -7178,6 +7186,11 @@ components:
               properties:
                 items: { type: array, items: { $ref: '#/components/schemas/WorkflowMonitorRow' } }
                 hasNext: { type: boolean }
+    WithdrawWorkflowInstance:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
     WorkflowTimelineNode:
       type: object
       required: [id, status, startedAt]
@@ -7204,6 +7217,7 @@ components:
                 instance: { $ref: '#/components/schemas/WorkflowInstance' }
                 nodes: { type: array, items: { $ref: '#/components/schemas/WorkflowTimelineNode' } }
                 truncated: { type: boolean }
+                withdrawalReason: { type: string, nullable: true }
     WorkflowTaskResponse:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/WorkflowTask' } } }]
     WorkflowTaskListResponse:
