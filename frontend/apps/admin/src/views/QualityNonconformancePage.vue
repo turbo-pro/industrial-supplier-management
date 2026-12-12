@@ -133,13 +133,18 @@ async function submitAction() {
       || !action.preventiveAction.trim() || !action.fileId) { ElMessage.warning('请完整填写原因、措施和证据文件'); return; }
   saving.value = true;
   try {
-    const { error } = await session.client.POST('/quality/nonconformances/{id}/rectification', {
+    const token = session.accessToken;
+    const { data, error } = await session.client.POST('/quality/nonconformances/{id}/rectification', {
       params: { path: { id: selected.value.id } }, body: { ...action, version: selected.value.version }
     });
-    if (error) { ElMessage.error(error.error.message); return; }
+    if (token !== session.accessToken) return;
+    if (!data?.data) { ElMessage.error(error?.error.message ?? '措施提交失败，请重试'); return; }
+    if (reviewDetailId.value === data.data.id) reviewDetail.value = data.data;
     actionDialog.value = false;
     ElMessage.success('纠正措施已提交复验');
     await load();
+  } catch {
+    ElMessage.error('提交结果暂未确认，请刷新台账核对');
   } finally { saving.value = false; }
 }
 
@@ -180,7 +185,12 @@ async function showEvents(row: Ncr) {
   eventsDialog.value = true;
 }
 
-watch(() => session.accessToken, closeReviewDetail);
+watch(() => session.accessToken, () => {
+  closeReviewDetail();
+  actionDialog.value = false;
+  eventsDialog.value = false;
+  selected.value = null;
+});
 onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.query.keyword; void load(); });
 </script>
 
@@ -214,6 +224,8 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
       <el-col :span="12"><el-form-item label="责任人 ID *"><el-input v-model="form.responsibleUserId" /></el-form-item></el-col>
     </el-row></el-form><template #footer><el-button :disabled="saving" @click="createDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="create">登记</el-button></template></el-dialog>
     <el-dialog v-model="actionDialog" title="提交纠正预防措施" width="min(680px, calc(100vw - 32px))" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving"><el-form label-position="top" :disabled="saving">
+      <el-alert v-if="selected?.verificationResult === 'REJECT'" title="上次复验未通过"
+        :description="selected.verificationComment" type="warning" :closable="false" />
       <el-form-item label="根本原因 *"><el-input v-model="action.rootCause" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
       <el-form-item label="纠正措施 *"><el-input v-model="action.correction" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
       <el-form-item label="预防措施 *"><el-input v-model="action.preventiveAction" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
@@ -236,9 +248,12 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
         <el-descriptions-item label="措施证据"><FileEvidenceActions :file-id="reviewDetail.actionFileId" /></el-descriptions-item>
         <el-descriptions-item label="复验结论">{{ reviewDetail.verificationComment || '—' }}</el-descriptions-item>
       </el-descriptions>
-      <template v-if="reviewDetail?.status === 'PENDING_REVIEW'" #footer>
+      <template v-if="reviewDetail && reviewDetail.status !== 'CLOSED'" #footer>
+        <template v-if="reviewDetail.status === 'PENDING_REVIEW'">
         <el-button :disabled="verifying" @click="verify(reviewDetail, 'REJECT')">驳回复验</el-button>
         <el-button type="primary" :loading="verifying" @click="verify(reviewDetail, 'PASS')">复验通过</el-button>
+        </template>
+        <el-button v-else type="primary" @click="openAction(reviewDetail)">提交措施</el-button>
       </template>
     </el-drawer>
     <el-dialog v-model="eventsDialog" :title="`${selected?.ncrNo ?? ''} · 处理历程`" width="700px"><el-timeline><el-timeline-item v-for="event in events" :key="event.id" :timestamp="event.createdAt"><strong>{{event.action}}</strong> · {{event.fromStatus || '新建'}} → {{event.toStatus}}<p style="white-space:pre-wrap">{{event.note}}</p><small>操作人 {{event.actorId}}</small><div v-if="event.fileId"><FileEvidenceActions :file-id="event.fileId" /></div></el-timeline-item></el-timeline></el-dialog>

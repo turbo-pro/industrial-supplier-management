@@ -447,6 +447,19 @@ async page => {
   await qualityDetail.getByText('重新校正工装', { exact: true }).waitFor();
   check(await qualityDetail.getByRole('button', { name: '下载', exact: true }).count() === 2,
     'Review detail should show both evidence files');
+  await qualityDetail.getByRole('button', { name: '驳回复验', exact: true }).click();
+  const rejectedNcr = page.getByRole('dialog', { name: '驳回复验', exact: true });
+  await rejectedNcr.getByRole('textbox').fill('请补充工装复测记录');
+  await rejectedNcr.getByRole('button', { name: '确定', exact: true }).click();
+  await qualityDetail.getByText('请补充工装复测记录', { exact: true }).waitFor();
+  await qualityDetail.getByRole('button', { name: '提交措施', exact: true }).click();
+  await measures.getByText('请补充工装复测记录', { exact: true }).waitFor();
+  const correction = measures.getByRole('textbox', { name: /纠正措施/ });
+  check(await correction.inputValue() === '重新校正工装', 'Draft must retain original measures');
+  await correction.fill('重新校正工装并复测');
+  await measures.getByRole('button', { name: '提交复验', exact: true }).click();
+  await measures.waitFor({ state: 'hidden' });
+  await qualityDetail.getByText('重新校正工装并复测', { exact: true }).waitFor();
   await qualityDetail.getByRole('button', { name: '复验通过', exact: true }).click();
   const reinspection = page.getByRole('dialog', { name: '复验通过', exact: true });
   await reinspection.getByRole('textbox').fill('复测数据合格');
