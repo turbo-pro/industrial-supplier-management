@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus, Refresh, Search } from '@element-plus/icons-vue';
@@ -29,6 +29,11 @@ const typeNames={MANUFACTURER:'生产商',TRADER:'贸易商',SERVICE_PROVIDER:'�
 async function load(){loading.value=true;const result=await session.client.GET('/suppliers',{params:{query:{keyword:query.keyword||undefined,status:query.status,type:query.type,riskLevel:query.riskLevel,categoryId:query.categoryId,page:query.page,size:query.size}}});loading.value=false;if(!result.data?.data){ElMessage.error('供应商列表加载失败');return;}rows.value=result.data.data.items;total.value=result.data.data.total;}
 const creationFields = ref<InstanceType<typeof SupplierCreationFields>>();
 const coreLabels = ref<Record<string, string>>({});
+const keywordPlaceholder = computed(() => [
+  coreLabels.value.name || '供应商名称',
+  coreLabels.value.code || '编码',
+  coreLabels.value.unifiedSocialCreditCode || '信用代码',
+].join('、'));
 let coreLabelRequest = 0;
 
 async function loadCoreLabels() {
@@ -58,7 +63,7 @@ onMounted(async()=>{if(typeof route.query.keyword==='string')query.keyword=route
 });
 </script>
 <template><div class="page"><div class="page-heading"><div><h1>供应商档案</h1><p>统一维护供应商基础信息、采购品类、风险等级与生命周期状态</p></div><div><el-button @click="categoryManagerOpen=true">管理采购品类</el-button><el-button type="primary" :icon="Plus" @click="openCreate">新建供应商</el-button></div></div>
-  <el-card shadow="never" class="filter-card"><el-form inline><el-form-item label="关键词"><el-input v-model="query.keyword" clearable placeholder="编码、名称、信用代码" :prefix-icon="Search" @keyup.enter="query.page=0;load()"/></el-form-item><el-form-item label="类型"><el-select v-model="query.type" clearable placeholder="全部类型" style="width:145px"><el-option v-for="(name,key) in typeNames" :key="key" :label="name" :value="key"/></el-select></el-form-item><el-form-item label="采购品类"><el-select v-model="query.categoryId" clearable placeholder="全部品类" style="width:155px"><el-option v-for="item in categories" :key="item.id" :label="item.name" :value="item.id"/></el-select></el-form-item><el-form-item label="风险"><el-select v-model="query.riskLevel" clearable placeholder="全部等级" style="width:130px"><el-option v-for="(name,key) in riskNames" :key="key" :label="name" :value="key"/></el-select></el-form-item><el-form-item label="状态"><el-select v-model="query.status" clearable placeholder="全部状态" style="width:150px"><el-option v-for="(name,key) in statusNames" :key="key" :label="name" :value="key"/></el-select></el-form-item><el-form-item><el-button type="primary" @click="query.page=0;load()">查询</el-button><el-button :icon="Refresh" @click="query.keyword='';query.status=undefined;query.type=undefined;query.riskLevel=undefined;query.categoryId=undefined;query.page=0;load()">重置</el-button></el-form-item></el-form></el-card>
+  <el-card shadow="never" class="filter-card"><el-form inline><el-form-item label="关键词"><el-input v-model="query.keyword" clearable :placeholder="keywordPlaceholder" :prefix-icon="Search" @keyup.enter="query.page=0;load()"/></el-form-item><el-form-item :label="coreLabels.type || '供应商类型'"><el-select v-model="query.type" clearable placeholder="全部类型" style="width:145px"><el-option v-for="(name,key) in typeNames" :key="key" :label="name" :value="key"/></el-select></el-form-item><el-form-item label="采购品类"><el-select v-model="query.categoryId" clearable placeholder="全部品类" style="width:155px"><el-option v-for="item in categories" :key="item.id" :label="item.name" :value="item.id"/></el-select></el-form-item><el-form-item :label="coreLabels.riskLevel || '风险等级'"><el-select v-model="query.riskLevel" clearable placeholder="全部等级" style="width:130px"><el-option v-for="(name,key) in riskNames" :key="key" :label="name" :value="key"/></el-select></el-form-item><el-form-item label="状态"><el-select v-model="query.status" clearable placeholder="全部状态" style="width:150px"><el-option v-for="(name,key) in statusNames" :key="key" :label="name" :value="key"/></el-select></el-form-item><el-form-item><el-button type="primary" @click="query.page=0;load()">查询</el-button><el-button :icon="Refresh" @click="query.keyword='';query.status=undefined;query.type=undefined;query.riskLevel=undefined;query.categoryId=undefined;query.page=0;load()">重置</el-button></el-form-item></el-form></el-card>
   <el-card shadow="never" class="table-card">
     <PersonalTableViews table-key="supplier.master" :defaults="columnDefinitions" :column-labels="coreLabels" @change="tableColumns=$event"/>
     <el-table :key="tableColumns.filter(c=>c.visible).map(c=>c.key+':'+c.width).join('|')" v-loading="loading" :data="rows" stripe>

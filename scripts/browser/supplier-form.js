@@ -174,6 +174,8 @@ async page => {
   await page.goto(base + '/system/supplier-form');
   await page.getByRole('button', { name: '查看核心字段' }).click();
   await coreFields.getByRole('textbox', { name: '显示名称：供应商名称' }).fill('合作单位名称');
+  await coreFields.getByRole('textbox', { name: '显示名称：供应商类型' }).fill('合作类别');
+  await coreFields.getByRole('textbox', { name: '显示名称：风险等级' }).fill('合作风险');
   await coreFields.getByRole('button', { name: '保存名称草稿' }).click();
   await page.getByText('核心字段名称草稿已保存，发布后生效。', { exact: true }).waitFor();
   await page.goto(base + '/suppliers/master');
@@ -191,7 +193,19 @@ async page => {
   await page.getByRole('button', { name: /新建供应商/ }).first().click();
   await dialog.getByRole('textbox', { name: /合作单位名称/ }).waitFor();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
   await page.getByRole('columnheader', { name: '合作单位名称', exact: true }).waitFor();
+  await page.getByRole('combobox', { name: '合作类别', exact: true }).waitFor();
+  await page.getByRole('combobox', { name: '合作风险', exact: true }).waitFor();
+  const keyword = page.getByPlaceholder('合作单位名称、编码、信用代码', { exact: true });
+  await keyword.fill('浏览器供应商');
+  const searchResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/api/suppliers') && url.searchParams.get('keyword') === '浏览器供应商';
+  });
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  if (!(await searchResponse).ok()) throw new Error('Supplier search failed after publishing the field label');
+  await row.waitFor();
   const columnSettings = page.getByRole('button', { name: '列设置', exact: true });
   if (await columnSettings.count()) await columnSettings.click();
   await page.getByRole('button', { name: '配置列', exact: true }).click();
