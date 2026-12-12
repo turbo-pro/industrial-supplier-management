@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Plus, Refresh, Search } from '@element-plus/icons-vue';
+import { Plus, Refresh } from '@element-plus/icons-vue';
 import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
@@ -20,6 +20,56 @@ const saving = ref(false);
 const dialog = ref(false);
 const items = ref<Credential[]>([]);
 const persons = ref<Person[]>([]);
+const filterPerson = ref<Person>();
+const filterPersons = ref<Person[]>([]);
+const filterPersonLoading = ref(false);
+const filterPersonError = ref('');
+const filterPersonKeyword = ref('');
+const directPersonId = computed(() => /^[1-9][0-9]{0,18}$/.test(filterPersonKeyword.value) ? filterPersonKeyword.value : '');
+let filterPersonRequest = 0;
+let eligibilityRequest = 0;
+
+async function searchFilterPersons(keyword: string) {
+  const request = ++filterPersonRequest;
+  filterPersonKeyword.value = keyword.trim();
+  filterPersonLoading.value = true;
+  filterPersonError.value = '';
+  try {
+    const { data, error } = await session.client.GET('/resources/persons', {
+      params: { query: { keyword: keyword.trim().slice(0, 100), page: 0, size: 20 } },
+    });
+    if (request !== filterPersonRequest) return;
+    filterPersons.value = data?.data?.items ?? [];
+    if (error) filterPersonError.value = error.error.message;
+  } catch {
+    if (request === filterPersonRequest) {
+      filterPersons.value = [];
+      filterPersonError.value = '人员查询失败，请重试';
+    }
+  } finally {
+    if (request === filterPersonRequest) filterPersonLoading.value = false;
+  }
+}
+
+const filterPersonOptions = computed(() => filterPerson.value
+  ? [filterPerson.value, ...filterPersons.value.filter(person => person.id !== filterPerson.value?.id)]
+  : filterPersons.value);
+function selectFilterPerson(id?: string) {
+  filterPerson.value = filterPersonOptions.value.find(person => person.id === id);
+  eligibilityRequest++;
+  eligibility.value = null;
+}
+
+async function loadFilterPerson(id: string) {
+  const token = session.accessToken;
+  try {
+    const { data } = await session.client.GET('/resources/persons/{id}', { params: { path: { id } } });
+    if (id === filter.personId && token === session.accessToken) filterPerson.value = data?.data;
+  } catch {
+    // The existing personnel ID remains usable as a label if directory access is unavailable.
+  }
+}
+
 const eligibility = ref<Eligibility | null>(null);
 const total = ref(0);
 const filter = reactive({ personId: '', kind: '' as '' | Kind, status: '', page: 0, size: 20 });
@@ -55,11 +105,19 @@ async function searchPersons(keyword: string) {
 }
 
 async function checkEligibility(personId: string) {
-  const { data, error } = await session.client.GET('/safety/persons/{personId}/eligibility', {
-    params: { path: { personId } }
-  });
-  if (error) { ElMessage.error(error.error.message); return; }
-  eligibility.value = data?.data ?? null;
+  const request = ++eligibilityRequest;
+  const token = session.accessToken;
+  eligibility.value = null;
+  try {
+    const { data, error } = await session.client.GET('/safety/persons/{personId}/eligibility', {
+      params: { path: { personId } },
+    });
+    if (request !== eligibilityRequest || token !== session.accessToken) return;
+    if (error) { ElMessage.error(error.error.message); return; }
+    eligibility.value = data?.data ?? null;
+  } catch {
+    if (request === eligibilityRequest && token === session.accessToken) ElMessage.error('资格结果读取失败，请重试');
+  }
 }
 
 async function openCreate() {
@@ -110,19 +168,25 @@ async function review(row: Credential, decision: Decision) {
   if (eligibility.value?.personId === row.personId) await checkEligibility(row.personId);
 }
 
-function reset() { filter.personId = ''; filter.kind = ''; filter.status = ''; filter.page = 0; eligibility.value = null; void load(); }
+function reset() { filter.personId = ''; filter.kind = ''; filter.status = ''; filter.page = 0; selectFilterPerson(); void load(); }
 function changePage(value: number) { filter.page = value - 1; void load(); }
 
 watch(() => route.query.personId, value => {
   filter.personId = typeof value === 'string' ? value : '';
   filter.page = 0;
-  if (filter.personId) void checkEligibility(filter.personId);
+  selectFilterPerson();
+  if (filter.personId) {
+    void loadFilterPerson(filter.personId);
+    void checkEligibility(filter.personId);
+  }
   void load();
-});
-onMounted(() => {
-  filter.personId = typeof route.query.personId === 'string' ? route.query.personId : '';
-  if (filter.personId) void checkEligibility(filter.personId);
-  void load();
+}, { immediate: true });
+watch(() => session.accessToken, () => {
+  filterPersonRequest++;
+  filterPersonLoading.value = false;
+  filterPersons.value = [];
+  filterPersonKeyword.value = '';
+  selectFilterPerson();
 });
 </script>
 
@@ -134,7 +198,19 @@ onMounted(() => {
     </div>
     <el-card shadow="never" class="filter-card">
       <el-form inline>
-        <el-form-item label="人员 ID"><el-input v-model="filter.personId" clearable :prefix-icon="Search" placeholder="输入人员 ID" /></el-form-item>
+        <el-form-item label="人员">
+          <el-select v-model="filter.personId" filterable remote clearable :loading="filterPersonLoading"
+            :remote-method="searchFilterPersons" placeholder="搜索姓名或人员编码" style="width:min(260px, 75vw)"
+            @visible-change="(visible: boolean) => { if (visible) void searchFilterPersons(''); }" @change="selectFilterPerson">
+            <el-option v-if="filter.personId && !filterPersonOptions.some(person => person.id === filter.personId)"
+              :label="filter.personId" :value="filter.personId" />
+            <el-option v-if="directPersonId && directPersonId !== filter.personId && !filterPersonOptions.some(person => person.id === directPersonId)"
+              :label="`按人员 ID 查询：${directPersonId}`" :value="directPersonId" />
+            <el-option v-for="person in filterPersonOptions" :key="person.id"
+              :label="`${person.name}（${person.code}）`" :value="person.id" />
+          </el-select>
+          <span v-if="filterPersonError" role="status">{{ filterPersonError }}</span>
+        </el-form-item>
         <el-form-item label="类别"><el-select v-model="filter.kind" clearable style="width:150px"><el-option v-for="(name,key) in kinds" :key="key" :label="name" :value="key" /></el-select></el-form-item>
         <el-form-item label="状态"><el-select v-model="filter.status" clearable style="width:150px"><el-option v-for="(name,key) in states" :key="key" :label="name" :value="key" /></el-select></el-form-item>
         <el-button type="primary" @click="filter.page=0;load()">查询</el-button>

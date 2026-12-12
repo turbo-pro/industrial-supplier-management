@@ -177,4 +177,18 @@ async page => {
   });
   check(deniedAsset.status() === 403, 'Asset details must enforce the read action');
 
+  await page.goto(new URL('/safety/credentials', page.url()).href);
+  await page.getByRole('combobox', { name: '人员', exact: true }).fill('PERSON-DETAIL');
+  await page.getByRole('option', { name: '人员详情验收（PERSON-DETAIL）', exact: true }).click();
+  const credentialResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/safety/credentials' && url.searchParams.get('personId') === '90002' && response.ok();
+  });
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await credentialResponse;
+  await page.getByRole('button', { name: '核对入场资格', exact: true }).click();
+  await page.getByText('人员详情验收：暂不满足入场条件', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '重置', exact: true }).click();
+  await page.getByText('人员详情验收：暂不满足入场条件', { exact: true }).waitFor({ state: 'hidden' });
+
 }
