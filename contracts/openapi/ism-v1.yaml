@@ -4575,6 +4575,14 @@ paths:
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SubmitQualityAcceptance' } } } }
       responses: { '200': { description: Submitted acceptance with calculated findings, content: { application/json: { schema: { $ref: '#/components/schemas/QualityAcceptanceResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/acceptances/{id}/conditional-approval:
+    post:
+      operationId: approveQualityAcceptanceConditionally
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ApproveQualityAcceptanceConditional' } } } }
+      responses: { '200': { description: Acceptance approved with conditions and recorded approver, content: { application/json: { schema: { $ref: '#/components/schemas/QualityAcceptanceResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
   /quality/nonconformances:
     get:
       operationId: listQualityNonconformances
@@ -6806,9 +6814,26 @@ components:
         item: { $ref: '#/components/schemas/QualityInspectionItem' }
         value: { type: string, nullable: true }
         passed: { type: boolean, nullable: true }
+    ApproveQualityAcceptanceConditional:
+      type: object
+      required: [deviation, followUpAction, allowedQuantity, deadline]
+      properties:
+        deviation: { type: string, minLength: 1, maxLength: 1000 }
+        followUpAction: { type: string, minLength: 1, maxLength: 1000 }
+        allowedQuantity: { type: number, minimum: 0.001, multipleOf: 0.001 }
+        deadline: { type: string, format: date }
+    QualityAcceptanceConditionalApproval:
+      allOf:
+        - $ref: '#/components/schemas/ApproveQualityAcceptanceConditional'
+        - type: object
+          required: [approverId, approvedAt]
+          properties:
+            approverId: { type: string }
+            approverName: { type: string, nullable: true }
+            approvedAt: { type: string, format: date-time }
     QualityAcceptance:
       type: object
-      required: [id, acceptanceNo, projectId, projectName, supplierName, standardVersionId, standardCode, standardName, standardEdition, inspectedQuantity, result, findings, createdAt]
+      required: [id, acceptanceNo, projectId, projectName, supplierName, standardVersionId, standardCode, standardName, standardEdition, inspectedQuantity, result, findings, canApproveConditional, createdAt]
       properties:
         id: { type: string }
         acceptanceNo: { type: string }
@@ -6821,9 +6846,11 @@ components:
         standardEdition: { type: integer }
         batchNo: { type: string, nullable: true }
         inspectedQuantity: { type: number }
-        result: { type: string, enum: [PASS, FAIL] }
+        result: { type: string, enum: [PASS, FAIL, CONDITIONAL_PASS] }
         findings: { type: array, items: { $ref: '#/components/schemas/QualityAcceptanceFinding' } }
         ncrNo: { type: string, nullable: true }
+        canApproveConditional: { type: boolean }
+        conditionalApproval: { $ref: '#/components/schemas/QualityAcceptanceConditionalApproval' }
         createdAt: { type: string, format: date-time }
     QualityAcceptanceResponse:
       allOf:

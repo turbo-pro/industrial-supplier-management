@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
 import FileEvidenceActions from '../components/FileEvidenceActions.vue';
 import FileUploadField from '../components/FileUploadField.vue';
@@ -20,6 +20,59 @@ const page = ref(0);
 const hasNext = ref(false);
 let listRequest = 0;
 const detail = ref<Acceptance>();
+const verdicts = { PASS: '通过', FAIL: '不通过', CONDITIONAL_PASS: '有条件通过' };
+const approvalTarget = ref<Acceptance>();
+const approvalError = ref('');
+const approving = ref(false);
+const approval = reactive({ deviation: '', followUpAction: '', allowedQuantity: undefined as number | undefined, deadline: '' });
+
+function openApproval(record: Acceptance) {
+  Object.assign(approval, { deviation: '', followUpAction: '', allowedQuantity: undefined, deadline: '' });
+  approvalError.value = '';
+  approvalTarget.value = record;
+}
+
+async function approveConditional() {
+  const target = approvalTarget.value;
+  if (!target || approving.value) return;
+  approvalError.value = '';
+  const deviation = approval.deviation.trim();
+  const followUpAction = approval.followUpAction.trim();
+  const allowedQuantity = approval.allowedQuantity;
+  if (!deviation || !followUpAction || !allowedQuantity || !approval.deadline) {
+    approvalError.value = '请填写偏差、批准数量、期限和后续动作';
+    return;
+  }
+  const token = session.accessToken;
+  approving.value = true;
+  try {
+    try {
+      await ElMessageBox.confirm('确定批准本单在所填数量和期限内有条件通过？原检验判定和整改记录仍可追溯。', '确认让步批准');
+    } catch {
+      return;
+    }
+    if (token !== session.accessToken) return;
+    const { data, error, response } = await session.client.POST('/quality/acceptances/{id}/conditional-approval', {
+      params: { path: { id: target.id } },
+      body: { deviation, followUpAction, allowedQuantity, deadline: approval.deadline },
+    });
+    if (token !== session.accessToken) return;
+    if (!data?.data) {
+      approvalError.value = error?.error.message || '有条件通过审批失败';
+      if (response.status === 409) await load();
+      return;
+    }
+    approvalTarget.value = undefined;
+    detail.value = data.data;
+    ElMessage.success('已批准有条件通过');
+    await load();
+  } catch {
+    if (token === session.accessToken) approvalError.value = '批准结果未确认，请刷新台账核对';
+  } finally {
+    approving.value = false;
+  }
+}
+
 const editor = ref(false);
 const saving = ref(false);
 const formError = ref('');
@@ -211,6 +264,7 @@ async function submit() {
 watch(() => session.accessToken, () => {
   editor.value = false;
   detail.value = undefined;
+  approvalTarget.value = undefined;
   rows.value = [];
   projectRequest++;
   projects.value = [];
@@ -237,7 +291,7 @@ onMounted(() => void load());
           <template #default="{ row }">{{ row.standardCode }} · 第 {{ row.standardEdition }} 版</template>
         </el-table-column>
         <el-table-column label="结果" width="100">
-          <template #default="{ row }"><el-tag :type="row.result === 'PASS' ? 'success' : 'danger'">{{ row.result === 'PASS' ? '通过' : '不通过' }}</el-tag></template>
+          <template #default="{ row }"><el-tag :type="row.result === 'PASS' ? 'success' : row.result === 'CONDITIONAL_PASS' ? 'warning' : 'danger'">{{ verdicts[row.result as Acceptance['result']] }}</el-tag></template>
         </el-table-column>
         <el-table-column label="操作" width="85">
           <template #default="{ row }"><el-button link type="primary" @click="detail = row">详情</el-button></template>
@@ -340,11 +394,22 @@ onMounted(() => void load());
           <el-descriptions-item label="标准版本">{{ detail.standardName }}（{{ detail.standardCode }} · 第 {{ detail.standardEdition }} 版）</el-descriptions-item>
           <el-descriptions-item label="批次">{{ detail.batchNo || '—' }}</el-descriptions-item>
           <el-descriptions-item label="验收数量">{{ detail.inspectedQuantity }}</el-descriptions-item>
-          <el-descriptions-item label="结果">{{ detail.result === 'PASS' ? '通过' : '不通过' }}</el-descriptions-item>
+          <el-descriptions-item label="结果">{{ verdicts[detail.result] }}</el-descriptions-item>
           <el-descriptions-item v-if="detail.ncrNo" label="关联不符合项">
             <router-link :to="{ path: '/quality/nonconformances', query: { keyword: detail.ncrNo } }">{{ detail.ncrNo }}</router-link>
           </el-descriptions-item>
         </el-descriptions>
+        <section v-if="detail.conditionalApproval" aria-label="有条件通过记录">
+          <h3>有条件通过记录</h3>
+          <el-descriptions :column="1" border>
+            <el-descriptions-item label="偏差及批准理由">{{ detail.conditionalApproval.deviation }}</el-descriptions-item>
+            <el-descriptions-item label="批准数量">{{ detail.conditionalApproval.allowedQuantity }}</el-descriptions-item>
+            <el-descriptions-item label="批准期限">{{ detail.conditionalApproval.deadline }}</el-descriptions-item>
+            <el-descriptions-item label="后续动作">{{ detail.conditionalApproval.followUpAction }}</el-descriptions-item>
+            <el-descriptions-item label="批准人">{{ detail.conditionalApproval.approverName || detail.conditionalApproval.approverId }}</el-descriptions-item>
+            <el-descriptions-item label="批准时间">{{ detail.conditionalApproval.approvedAt.replace('T', ' ') }}</el-descriptions-item>
+          </el-descriptions>
+        </section>
         <h3>检验结果</h3>
         <el-descriptions v-for="finding in detail.findings" :key="finding.item.name" :column="1" border>
           <el-descriptions-item label="检验项">{{ finding.item.name }}</el-descriptions-item>
@@ -356,6 +421,24 @@ onMounted(() => void load());
           <el-descriptions-item label="判定">{{ finding.passed == null ? '未检' : finding.passed ? '合格' : '不合格' }}</el-descriptions-item>
         </el-descriptions>
       </template>
+      <template v-if="detail?.canApproveConditional" #footer>
+        <el-button type="warning" @click="openApproval(detail)">批准有条件通过</el-button>
+      </template>
     </el-drawer>
+
+    <el-dialog :model-value="!!approvalTarget" title="批准有条件通过" width="min(640px, calc(100vw - 32px))"
+      :close-on-click-modal="false" :close-on-press-escape="!approving" :show-close="!approving" @update:model-value="approvalTarget = undefined">
+      <el-form label-position="top" :disabled="approving" @submit.prevent="approveConditional">
+        <el-form-item label="偏差及批准理由" required><el-input v-model="approval.deviation" type="textarea" maxlength="1000" /></el-form-item>
+        <el-form-item label="批准数量" required><el-input-number v-model="approval.allowedQuantity" :min="0.001" :precision="3" /></el-form-item>
+        <el-form-item label="批准期限" required><el-date-picker v-model="approval.deadline" placeholder="选择批准期限" value-format="YYYY-MM-DD" /></el-form-item>
+        <el-form-item label="后续动作" required><el-input v-model="approval.followUpAction" type="textarea" maxlength="1000" /></el-form-item>
+        <p v-if="approvalError" role="alert">{{ approvalError }}</p>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="approving" @click="approvalTarget = undefined">取消</el-button>
+        <el-button type="warning" :loading="approving" @click="approveConditional">提交批准</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>

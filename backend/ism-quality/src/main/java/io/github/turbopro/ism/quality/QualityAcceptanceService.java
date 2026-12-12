@@ -23,13 +23,16 @@ import java.util.*;
 @Service
 public class QualityAcceptanceService {
     public record Finding(QualityStandardController.InspectionItem item, String value, Boolean passed) {}
+    public record ConditionalApproval(String deviation, String followUpAction, BigDecimal allowedQuantity,
+                                      LocalDate deadline, String approverId, String approverName, LocalDateTime approvedAt) {}
     public record View(String id, String acceptanceNo, String projectId, String projectName, String supplierName,
                        String standardVersionId, String standardCode, String standardName, int standardEdition,
-                       String batchNo, BigDecimal inspectedQuantity, String result, List<Finding> findings, String ncrNo,
+                       String batchNo, BigDecimal inspectedQuantity, String result, List<Finding> findings, String ncrNo, boolean canApproveConditional, ConditionalApproval conditionalApproval,
                        LocalDateTime createdAt) {}
     public record Page(List<View> items, boolean hasNext) {}
 
     private static final int PAGE_SIZE = 20;
+    private static final String CONDITIONAL_PERMISSION = "quality:acceptance:approve-conditional";
     private final QualityAcceptanceMapper mapper;
     private final QualityStandardMapper standards;
     private final QualityStandardService standardService;
@@ -51,11 +54,40 @@ public class QualityAcceptanceService {
     }
 
     public Page list(int page) {
+        var rows = visibleRows(null, (long) page * PAGE_SIZE, PAGE_SIZE + 1);
+        return new Page(rows.stream().limit(PAGE_SIZE).map(this::view).toList(), rows.size() > PAGE_SIZE);
+    }
+
+    private List<QualityAcceptanceMapper.Row> visibleRows(Long id, long offset, int limit) {
         var identity = TenantContext.require();
         var scope = AuthorizationContext.require().dataScope("project");
-        var rows = mapper.list(identity.tenantId(), identity.actorId(), siteId(), scope.type().name(),
-                scope.organizationIds(), scope.projectIds(), (long) page * PAGE_SIZE, PAGE_SIZE + 1);
-        return new Page(rows.stream().limit(PAGE_SIZE).map(this::view).toList(), rows.size() > PAGE_SIZE);
+        return mapper.list(identity.tenantId(), identity.actorId(), id, siteId(), scope.type().name(),
+                scope.organizationIds(), scope.projectIds(), offset, limit);
+    }
+
+    @Transactional
+    public View approveConditional(long id, QualityAcceptanceController.ApproveConditional command) {
+        var identity = TenantContext.require();
+        if (!AuthorizationContext.require().hasAction("quality:acceptance:view")) {
+            throw new ApiException(CommonErrorCode.FORBIDDEN);
+        }
+        var row = visibleRows(id, 0, 1).stream().findFirst()
+                .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
+        if (row.createdBy() == identity.actorId()) {
+            throw new ApiException(CommonErrorCode.FORBIDDEN, "登记人不能批准本单");
+        }
+        if (!row.result().equals("FAIL") || row.ncrNo() == null) {
+            throw new ApiException(CommonErrorCode.CONFLICT, "仅关联不符合项的不通过验收可批准，请刷新后核对");
+        }
+        if (command.deadline().isBefore(LocalDate.now())) throw invalid("批准期限不能早于今天");
+        if (command.allowedQuantity().compareTo(row.defectiveQuantity()) > 0) throw invalid("批准数量不能超过缺陷数量");
+        int changed = mapper.approveConditional(identity.tenantId(), id, identity.actorId(), command.deviation().strip(),
+                command.followUpAction().strip(), command.allowedQuantity(), command.deadline());
+        if (changed != 1) throw new ApiException(CommonErrorCode.CONFLICT, "验收结果已更新，请刷新后核对");
+        audit.append(new AuditService.AuditCommand("QUALITY_ACCEPTANCE_CONDITIONAL_APPROVE", "QUALITY_ACCEPTANCE",
+                id, null, Map.of("result", "FAIL"), Map.of("result", "CONDITIONAL_PASS",
+                "allowedQuantity", command.allowedQuantity(), "deadline", command.deadline().toString()), null, null));
+        return view(mapper.inserted(identity.tenantId(), id));
     }
 
     @Transactional
@@ -167,9 +199,15 @@ public class QualityAcceptanceService {
     private View view(QualityAcceptanceMapper.Row row) {
         try {
             List<Finding> findings = json.readValue(row.inspectedItems(), new TypeReference<>() {});
+            boolean canApprove = row.result().equals("FAIL") && row.ncrNo() != null
+                    && row.createdBy() != TenantContext.require().actorId()
+                    && AuthorizationContext.require().hasAction(CONDITIONAL_PERMISSION);
+            var approval = row.conditionApprovedBy() == null ? null : new ConditionalApproval(row.conditionDeviation(),
+                    row.conditionAction(), row.conditionQuantity(), row.conditionDeadline(),
+                    Long.toString(row.conditionApprovedBy()), row.conditionApproverName(), row.conditionApprovedAt());
             return new View(Long.toString(row.id()), row.acceptanceNo(), Long.toString(row.projectId()), row.projectName(),
                     row.supplierName(), Long.toString(row.standardVersionId()), row.standardCode(), row.standardName(),
-                    row.standardEdition(), row.batchNo(), row.inspectedQuantity(), row.result(), findings, row.ncrNo(), row.createdAt());
+                    row.standardEdition(), row.batchNo(), row.inspectedQuantity(), row.result(), findings, row.ncrNo(), canApprove, approval, row.createdAt());
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot decode quality findings", exception);
         }

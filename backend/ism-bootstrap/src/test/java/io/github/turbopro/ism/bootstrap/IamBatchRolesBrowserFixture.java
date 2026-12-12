@@ -1,6 +1,8 @@
 package io.github.turbopro.ism.bootstrap;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.turbopro.ism.common.infrastructure.tenant.TenantContext;
+import io.github.turbopro.ism.iam.access.AccessModels;
 import io.github.turbopro.ism.iam.access.AccessService;
 import io.github.turbopro.ism.platform.tenant.TenantService;
 import io.github.turbopro.ism.platform.packageplan.PackagePlanService;
@@ -32,6 +34,17 @@ class IamBatchRolesBrowserFixture {
         var f=IamBatchRoleData.seed(jdbc,tenants,plans,access);
         long organization = jdbc.queryForObject(
                 "SELECT id FROM iam_organization WHERE tenant_id=? AND parent_id IS NULL", Long.class, f.tenant());
+        String approverId;
+        try (var context = TenantContext.open(f.tenant(), f.admin())) {
+            var role = access.createRole(new AccessModels.CreateRole("QUALITY_APPROVER", "质量批准角色"));
+            access.grantRole(Long.parseLong(role.id()), new AccessModels.GrantRole(role.version(),
+                    Set.of("iam:menu:view", "iam:organization:view", "quality:acceptance:view",
+                            "quality:acceptance:approve-conditional"),
+                    Set.of("QUALITY_ACCEPTANCE"), List.of(new AccessModels.DataScopeGrant("project", "TENANT_ALL", Set.of()))));
+            approverId = access.createUser(new AccessModels.CreateUser("quality-approver", "质量批准员",
+                    IamBatchRoleData.PASSWORD, Long.toString(organization), Set.of(role.id()))).id();
+        }
+        jdbc.update("UPDATE iam_user SET force_password_change=0 WHERE tenant_id=? AND id=?", f.tenant(), Long.parseLong(approverId));
         jdbc.update("""
                 INSERT INTO sup_supplier(id,tenant_id,organization_id,supplier_code,supplier_name,supplier_type,status,created_by,updated_by)
                 VALUES(90001,?,?,'PERSON-FIXTURE','人员验收供应商','SERVICE_PROVIDER','ACTIVE',?,?)
@@ -94,8 +107,14 @@ class IamBatchRolesBrowserFixture {
                   AND JSON_UNQUOTE(JSON_EXTRACT(a.inspected_items, '$[0].item.name'))='板材厚度'
                   AND (a.acceptance_no='QA-PASS' OR a.acceptance_no='QA-FAIL')
                 ORDER BY a.acceptance_no
-                """, String.class, f.tenant())).containsExactly("FAIL", "PASS");
+                """, String.class, f.tenant())).containsExactly("CONDITIONAL_PASS", "PASS");
 
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM qua_acceptance WHERE tenant_id=? AND acceptance_no='QA-FAIL'
+                  AND result='CONDITIONAL_PASS' AND condition_approved_by=? AND condition_quantity=0.5
+                  AND condition_deadline='2099-02-03' AND condition_action='余量隔离并复检'
+                  AND JSON_UNQUOTE(JSON_EXTRACT(inspected_items, '$[0].passed'))='false'
+                """, Long.class, f.tenant(), Long.parseLong(approverId))).isOne();
         assertThat(jdbc.queryForList("""
                 SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(inspection_items, '$[0].maxValue')) AS DECIMAL(18,6))
                 FROM qua_standard_version WHERE tenant_id=? AND code='STANDARD-E2E'

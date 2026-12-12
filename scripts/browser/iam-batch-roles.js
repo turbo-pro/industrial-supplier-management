@@ -552,6 +552,58 @@ async page => {
   await linkedNcr.click();
   const linkedRow = page.getByRole('row').filter({ hasText: linkedNcrNumber });
   await linkedRow.getByText('待整改', { exact: true }).waitFor();
+  const ledgerForApproval = await page.request.get(acceptanceUrl, { headers: standardHeaders });
+  const failedAcceptance = (await ledgerForApproval.json()).data.items.find(item => item.acceptanceNo === 'QA-FAIL');
+  const approvalUrl = acceptanceUrl + '/' + failedAcceptance.id + '/conditional-approval';
+  const approvalBody = { deviation: '厚度超限，限定使用范围', followUpAction: '余量隔离并复检', allowedQuantity: 0.5,
+    deadline: '2099-02-03' };
+  const selfApproval = await page.request.post(approvalUrl, { headers: standardHeaders, data: approvalBody });
+  check(selfApproval.status() === 403, 'Acceptance creator must not approve their own record');
+  const deniedApproval = await page.request.post(approvalUrl, { headers: { Authorization: `Bearer ${limitedToken}` }, data: approvalBody });
+  check(deniedApproval.status() === 403, 'Acceptance conditional approval requires its own permission');
+  const approverPage = await page.context().newPage();
+  await approverPage.goto(new URL('/quality/acceptances', page.url()).href);
+  await approverPage.getByRole('textbox', { name: '租户编码', exact: true }).fill(fixture.code);
+  await approverPage.getByRole('textbox', { name: '用户名', exact: true }).fill('quality-approver');
+  await approverPage.getByLabel('密码', { exact: true }).fill('Batch#Pass123');
+  const approverLogin = approverPage.waitForResponse(response => response.url().endsWith('/api/auth/login') && response.ok());
+  await approverPage.getByRole('button', { name: '登录系统', exact: true }).click();
+  const approverToken = (await (await approverLogin).json()).data.accessToken;
+  await approverPage.waitForURL('**/suppliers/master');
+  const approverNav = approverPage.getByRole('navigation').filter({ hasText: '质量管理' });
+  const approvalMenu = approverNav.getByText('质量验收', { exact: true });
+  if (!await approvalMenu.isVisible()) await approverNav.getByText('质量管理', { exact: true }).click();
+  await approvalMenu.click();
+  const approverDetail = approverPage.getByRole('dialog', { name: '质量验收详情', exact: true });
+  await approverPage.getByRole('row').filter({ hasText: 'QA-FAIL' }).getByRole('button', { name: '详情', exact: true }).click();
+  await approverDetail.getByRole('button', { name: '批准有条件通过', exact: true }).click();
+  const approvalDialog = approverPage.getByRole('dialog', { name: '批准有条件通过', exact: true });
+  await approvalDialog.getByRole('textbox', { name: /偏差及批准理由/ }).fill(approvalBody.deviation);
+  await approvalDialog.getByRole('textbox', { name: /后续动作/ }).fill(approvalBody.followUpAction);
+  const approvalDate = approvalDialog.getByPlaceholder('选择批准期限', { exact: true });
+  await approvalDate.fill(approvalBody.deadline);
+  await approvalDate.press('Tab');
+  const amount = approvalDialog.getByRole('spinbutton', { name: /批准数量/ });
+  const confirmApproval = async () => {
+    await approvalDialog.getByRole('button', { name: '提交批准', exact: true }).click();
+    await approverPage.getByRole('dialog', { name: '确认让步批准', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
+  };
+  await amount.fill('2');
+  await amount.press('Tab');
+  await confirmApproval();
+  await approvalDialog.getByRole('alert').filter({ hasText: '批准数量不能超过缺陷数量' }).waitFor();
+  await amount.fill('0.5');
+  await amount.press('Tab');
+  await confirmApproval();
+  await approvalDialog.waitFor({ state: 'hidden' });
+  await approverDetail.getByText('有条件通过', { exact: true }).waitFor();
+  await approverDetail.getByText('质量批准员', { exact: true }).waitFor();
+  await approverDetail.getByText('余量隔离并复检', { exact: true }).waitFor();
+  const duplicateApproval = await approverPage.request.post(approvalUrl, {
+    headers: { Authorization: `Bearer ${approverToken}` }, data: approvalBody,
+  });
+  check(duplicateApproval.status() === 409, 'The recorded conditional approval must not be overwritten');
+  await approverPage.close();
 
   await page.goto(new URL('/quality/nonconformances', page.url()).href);
   await page.getByRole('button', { name: '登记不符合项', exact: true }).click();

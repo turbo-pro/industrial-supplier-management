@@ -33,6 +33,11 @@ public class QualityAcceptanceController {
                          @NotNull @DecimalMin("0.001") @Digits(integer = 15, fraction = 3) BigDecimal inspectedQuantity,
                          @NotNull @Size(max = 50) List<@NotNull @Valid Reading> readings, @Valid FailureDetails failure) {}
 
+    public record ApproveConditional(@NotBlank @Size(max = 1000) String deviation,
+                                     @NotBlank @Size(max = 1000) String followUpAction,
+                                     @NotNull @DecimalMin("0.001") @Digits(integer = 15, fraction = 3) BigDecimal allowedQuantity,
+                                     @NotNull LocalDate deadline) {}
+
     private final QualityAcceptanceService service;
     private final ApiResponseFactory responses;
 
@@ -45,6 +50,13 @@ public class QualityAcceptanceController {
     @RequiresPermission("quality:acceptance:view")
     public ApiResponse<QualityAcceptanceService.Page> list(@RequestParam(defaultValue = "0") @Min(0) int page) {
         return responses.success(service.list(page));
+    }
+
+    @PostMapping("/{id}/conditional-approval")
+    @RequiresPermission("quality:acceptance:approve-conditional")
+    public ApiResponse<QualityAcceptanceService.View> approveConditional(
+            @PathVariable @Positive long id, @RequestBody @Valid ApproveConditional command) {
+        return responses.success(service.approveConditional(id, command));
     }
 
     @PostMapping

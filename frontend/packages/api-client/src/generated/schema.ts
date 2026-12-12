@@ -4328,6 +4328,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/acceptances/{id}/conditional-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveQualityAcceptanceConditionally"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/nonconformances": {
         parameters: {
             query?: never;
@@ -7063,6 +7079,19 @@ export interface components {
             value?: string | null;
             passed?: boolean | null;
         };
+        ApproveQualityAcceptanceConditional: {
+            deviation: string;
+            followUpAction: string;
+            allowedQuantity: number;
+            /** Format: date */
+            deadline: string;
+        };
+        QualityAcceptanceConditionalApproval: components["schemas"]["ApproveQualityAcceptanceConditional"] & {
+            approverId: string;
+            approverName?: string | null;
+            /** Format: date-time */
+            approvedAt: string;
+        };
         QualityAcceptance: {
             id: string;
             acceptanceNo: string;
@@ -7076,9 +7105,11 @@ export interface components {
             batchNo?: string | null;
             inspectedQuantity: number;
             /** @enum {string} */
-            result: "PASS" | "FAIL";
+            result: "PASS" | "FAIL" | "CONDITIONAL_PASS";
             findings: components["schemas"]["QualityAcceptanceFinding"][];
             ncrNo?: string | null;
+            canApproveConditional: boolean;
+            conditionalApproval?: components["schemas"]["QualityAcceptanceConditionalApproval"];
             /** Format: date-time */
             createdAt: string;
         };
@@ -17955,6 +17986,36 @@ export interface operations {
         };
         responses: {
             /** @description Submitted acceptance with calculated findings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityAcceptanceResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    approveQualityAcceptanceConditionally: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveQualityAcceptanceConditional"];
+            };
+        };
+        responses: {
+            /** @description Acceptance approved with conditions and recorded approver */
             200: {
                 headers: {
                     [name: string]: unknown;
