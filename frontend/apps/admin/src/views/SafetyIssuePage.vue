@@ -35,7 +35,10 @@ async function submitRectification() {
       rectificationError.value = error?.error.message ?? '提交失败，请核对后重试';
       return;
     }
-    if (issueDetail.value?.id === issue.id) issueDetail.value = data.data;
+    if (issueDetail.value?.id === issue.id) {
+      issueDetail.value = data.data;
+      if (history.value) await loadIssueHistory();
+    }
     rectificationOpen.value = false;
     ElMessage.success('整改已提交，等待验收');
     await load();
@@ -47,6 +50,36 @@ async function submitRectification() {
 }
 const issueDetail = ref<Issue>();
 const verifying = ref(false);
+type IssueHistory = NonNullable<import('@ism/api-client').operations['listSafetyIssueHistory']['responses'][200]['content']['application/json']['data']>;
+const history = ref<IssueHistory>();
+const historyError = ref('');
+const historyBusy = ref(false);
+const moreHistory = ref(false);
+async function loadIssueHistory(before?: number) {
+  const id = issueDetail.value?.id;
+  if (!id || historyBusy.value) return;
+  historyBusy.value = true;
+  historyError.value = '';
+  const token = session.accessToken;
+  try {
+    const { data, error } = await session.client.GET('/safety/issues/{id}/history', {
+      params: { path: { id }, query: { before } },
+    });
+    if (issueDetail.value?.id !== id || token !== session.accessToken) return;
+    if (!data?.data) {
+      historyError.value = error?.error.message ?? '历史读取失败，请重试';
+      return;
+    }
+    history.value = before ? [...(history.value ?? []), ...data.data] : data.data;
+    moreHistory.value = data.data.length === 20;
+  } catch {
+    if (issueDetail.value?.id === id && token === session.accessToken) historyError.value = '历史读取失败，请重试';
+  } finally {
+    historyBusy.value = false;
+  }
+}
+watch(() => issueDetail.value?.id, () => { history.value = undefined; historyError.value = ''; moreHistory.value = false; });
+
 watch(() => session.accessToken, () => {
   issueDetail.value = undefined;
   rectificationOpen.value = false;
@@ -73,7 +106,10 @@ async function verify(row: Issue, decision: 'PASS' | 'REJECT') {
       ElMessage.error(error?.error.message ?? '验收未完成，请刷新后核对');
       return;
     }
-    if (issueDetail.value?.id === row.id) issueDetail.value = data.data;
+    if (issueDetail.value?.id === row.id) {
+      issueDetail.value = data.data;
+      if (history.value) await loadIssueHistory();
+    }
     ElMessage.success('验收结果已保存');
     await load();
   } catch {
@@ -99,6 +135,21 @@ onMounted(()=>{if(typeof route.query.keyword==='string')q.keyword=route.query.ke
     <el-descriptions-item label="验收意见">{{ issueDetail.verificationComment || '—' }}</el-descriptions-item>
     <el-descriptions-item label="验收时间">{{ issueDetail.verifiedAt?.replace('T', ' ').slice(0, 19) || '—' }}</el-descriptions-item>
   </el-descriptions>
+  <section v-if="issueDetail" aria-label="整改历史">
+    <el-button :loading="historyBusy" @click="loadIssueHistory()">查看整改历史</el-button>
+    <el-alert v-if="historyError" :title="historyError" type="error" :closable="false" />
+    <p v-if="history?.length === 0">暂无可查的历史记录。</p>
+    <ol v-else-if="history" aria-label="历史版本">
+      <li v-for="entry in history" :key="entry.version">
+        <strong>版本 {{ entry.version }} · {{ statuses[entry.status] }}</strong>
+        <p>{{ entry.recordedAt.replace('T', ' ').slice(0, 19) }}</p>
+        <p v-if="entry.rectificationNote">整改说明：{{ entry.rectificationNote }}</p>
+        <p v-if="entry.verificationComment">验收意见：{{ entry.verificationComment }}</p>
+        <FileEvidenceActions v-if="entry.rectificationFileId" :file-id="entry.rectificationFileId" />
+      </li>
+    </ol>
+    <el-button v-if="moreHistory" :loading="historyBusy" @click="loadIssueHistory(history?.at(-1)?.version)">加载更早记录</el-button>
+  </section>
   <template #footer v-if="issueDetail && issueDetail.status !== 'CLOSED'">
     <template v-if="issueDetail.status === 'PENDING_REVIEW'">
     <el-button :disabled="verifying" @click="verify(issueDetail, 'REJECT')">驳回整改</el-button>

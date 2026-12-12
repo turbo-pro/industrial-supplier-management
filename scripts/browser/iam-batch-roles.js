@@ -315,5 +315,9 @@ async page => {
   await verifyIssue.getByRole('button', { name: '确定', exact: true }).click();
   await issue.getByText('已关闭', { exact: true }).waitFor();
   await issueDetail.getByText('现场复查通过', { exact: true }).waitFor();
+  await issueDetail.getByRole('button', { name: '查看整改历史', exact: true }).click();
+  const issueHistory = issueDetail.getByRole('list', { name: '历史版本', exact: true });
+  await issueHistory.getByText('验收意见：补充防护罩固定情况', { exact: true }).waitFor();
+  check(await issueHistory.getByRole('listitem').count() === 4, 'Each rectification and verification must have a snapshot');
 
 }

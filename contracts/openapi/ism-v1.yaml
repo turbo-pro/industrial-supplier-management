@@ -4401,6 +4401,40 @@ paths:
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateSafetyIssue' } } } }
       responses: { '200': { description: Safety issue created, content: { application/json: { schema: { $ref: '#/components/schemas/SafetyIssueResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
+  /safety/issues/{id}/history:
+    get:
+      operationId: listSafetyIssueHistory
+      tags: [Safety]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: before, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Up to 20 snapshots ordered by descending version
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/SuccessEnvelope' }
+                  - type: object
+                    required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          required: [version, status, actorId, recordedAt]
+                          properties:
+                            version: { type: integer }
+                            status: { $ref: '#/components/schemas/SafetyIssueStatus' }
+                            actorId: { type: string }
+                            rectificationNote: { type: string }
+                            rectificationFileId: { type: string }
+                            verificationComment: { type: string }
+                            recordedAt: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '404': { $ref: '#/components/responses/ApiFailure' }
   /safety/issues/{id}/rectification:
     post:
       operationId: submitSafetyRectification

@@ -14,4 +14,19 @@ import io.github.turbopro.ism.common.infrastructure.tenant.TenantScopedMapper;im
  int activeRectificationFile(long tenantId, long fileId);
  @Update("UPDATE saf_issue SET status='PENDING_REVIEW',rectification_note=#{note},rectification_file_id=#{fileId},submitted_at=CURRENT_TIMESTAMP(3),verification_result=NULL,verification_comment=NULL,verified_by=NULL,verified_at=NULL,updated_by=#{actor},version=version+1 WHERE tenant_id=#{tenantId} AND id=#{id} AND status='OPEN' AND version=#{version}")int rectify(long tenantId,long id,String note,long fileId,long actor,int version);
  @Update("UPDATE saf_issue SET status=CASE WHEN #{decision}='PASS' THEN 'CLOSED' ELSE 'OPEN' END,verification_result=#{decision},verification_comment=#{comment},verified_by=#{actor},verified_at=CURRENT_TIMESTAMP(3),updated_by=#{actor},version=version+1 WHERE tenant_id=#{tenantId} AND id=#{id} AND status='PENDING_REVIEW' AND version=#{version}")int verify(long tenantId,long id,String decision,String comment,long actor,int version);
+ @Insert("""
+         INSERT INTO saf_issue_history(tenant_id,issue_id,version,status,actor_id,rectification_note,
+             rectification_file_id,verification_comment)
+         SELECT tenant_id,id,version,status,#{actorId},rectification_note,rectification_file_id,verification_comment
+         FROM saf_issue WHERE tenant_id=#{tenantId} AND id=#{issueId}
+         """)
+ void recordHistory(long tenantId, long issueId, long actorId);
+
+ @Select("""
+         SELECT version,status,CAST(actor_id AS CHAR) actor_id,rectification_note,
+             CAST(rectification_file_id AS CHAR) rectification_file_id,verification_comment,recorded_at
+         FROM saf_issue_history WHERE tenant_id=#{tenantId} AND issue_id=#{issueId} AND version<#{before}
+         ORDER BY version DESC LIMIT 20
+         """)
+ List<SafetyIssueModels.History> history(long tenantId, long issueId, long before);
 }

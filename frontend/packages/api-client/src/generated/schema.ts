@@ -4056,6 +4056,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/safety/issues/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSafetyIssueHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/safety/issues/{id}/rectification": {
         parameters: {
             query?: never;
@@ -17216,6 +17232,43 @@ export interface operations {
             };
             400: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
+        };
+    };
+    listSafetyIssueHistory: {
+        parameters: {
+            query?: {
+                before?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 20 snapshots ordered by descending version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            version: number;
+                            status: components["schemas"]["SafetyIssueStatus"];
+                            actorId: string;
+                            rectificationNote?: string;
+                            rectificationFileId?: string;
+                            verificationComment?: string;
+                            /** Format: date-time */
+                            recordedAt: string;
+                        }[];
+                    };
+                };
+            };
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     submitSafetyRectification: {
