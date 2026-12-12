@@ -210,6 +210,7 @@ async page => {
   const credentialDetailResponse = page.waitForResponse(r => /\/api\/safety\/credentials\/\d+$/.test(new URL(r.url()).pathname) && r.ok());
   await credentialRow.getByRole('button', { name: '查看凭证 TRAINING-PROOF 的详情', exact: true }).click();
   const detailResponse = await credentialDetailResponse;
+  const originalEvidence = (await detailResponse.json()).data.fileId;
   const credentialDetail = page.getByRole('dialog', { name: '安全凭证详情', exact: true });
   await credentialDetail.getByText('待审核', { exact: true }).waitFor();
   const download = page.waitForEvent('download');
@@ -393,5 +394,42 @@ async page => {
     headers: { Authorization: `Bearer ${limitedToken}` },
   });
   check(otherHistory.status() === 404, 'Owned permission must not expose another user’s history');
+
+  const actor = await page.evaluate(() => sessionStorage.getItem('ism.admin.actorId'));
+  const registerNcr = await page.request.post(new URL('/api/quality/nonconformances', page.url()).href, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { ncrNo: 'NCR-UPLOAD', projectId: '90005', title: '质量证据联验', category: 'MATERIAL',
+      severity: 'MEDIUM', description: '来料检验发现偏差', inspectionDate: '2025-01-01',
+      inspectedQuantity: 5, defectiveQuantity: 1, unit: '件', evidenceFileId: originalEvidence,
+      deadline: '2099-01-01', responsibleUserId: actor },
+  });
+  check(registerNcr.ok(), 'Quality issue fixture could not be registered');
+  await page.goto(new URL('/quality/nonconformances', page.url()).href);
+  const ncr = page.getByRole('row').filter({ hasText: 'NCR-UPLOAD' });
+  await ncr.getByRole('button', { name: '提交措施', exact: true }).click();
+  const measures = page.getByRole('dialog', { name: '提交纠正预防措施', exact: true });
+  await measures.getByRole('textbox', { name: /根本原因/ }).fill('检验工装偏移');
+  await measures.getByRole('textbox', { name: /纠正措施/ }).fill('重新校正工装');
+  await measures.getByRole('textbox', { name: /预防措施/ }).fill('增加班前点检');
+  await measures.locator('input[type=file]').setInputFiles({
+    name: 'quality-measures.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nQuality measures'),
+  });
+  await measures.getByText(/quality-measures.pdf.*上传完成/).waitFor();
+  await measures.getByRole('button', { name: '提交复验', exact: true }).click();
+  await measures.waitFor({ state: 'hidden' });
+  await ncr.getByText('待复验', { exact: true }).waitFor();
+  await ncr.getByRole('button', { name: '历程', exact: true }).click();
+  const events = page.getByRole('dialog', { name: /NCR-UPLOAD.*处理历程/ });
+  await events.getByText(/重新校正工装/).waitFor();
+  const actionDownload = page.waitForEvent('download');
+  await events.locator('.el-timeline-item').filter({ hasText: '重新校正工装' }).getByRole('button', { name: '下载', exact: true }).click();
+  check((await actionDownload).suggestedFilename() === 'quality-measures.pdf', 'Measure evidence download failed');
+  await page.keyboard.press('Escape');
+  await events.waitFor({ state: 'hidden' });
+  await ncr.getByRole('button', { name: '通过', exact: true }).click();
+  const reinspection = page.getByRole('dialog', { name: '复验通过', exact: true });
+  await reinspection.getByRole('textbox').fill('复测数据合格');
+  await reinspection.getByRole('button', { name: '确定', exact: true }).click();
+  await ncr.getByText('已关闭', { exact: true }).waitFor();
 
 }

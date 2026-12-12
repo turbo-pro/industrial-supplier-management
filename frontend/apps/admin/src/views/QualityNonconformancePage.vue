@@ -6,6 +6,9 @@ import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 import PersonalTableViews from '../components/PersonalTableViews.vue';
 
+import FileUploadField from '../components/FileUploadField.vue';
+import FileEvidenceActions from '../components/FileEvidenceActions.vue';
+
 type Ncr = components['schemas']['QualityNcr'];
 type Project = components['schemas']['ProjectSummary'];
 type Event = components['schemas']['QualityNcrEvent'];
@@ -79,6 +82,7 @@ function openAction(row: Ncr) {
 }
 
 async function submitAction() {
+  if (saving.value) return;
   if (!selected.value || !action.rootCause.trim() || !action.correction.trim()
       || !action.preventiveAction.trim() || !action.fileId) { ElMessage.warning('请完整填写原因、措施和证据文件'); return; }
   saving.value = true;
@@ -142,15 +146,15 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
       <el-col :span="8"><el-form-item label="单位 *"><el-input v-model="form.unit" maxlength="32" /></el-form-item></el-col>
       <el-col :span="12"><el-form-item label="验收日期 *"><el-date-picker v-model="form.inspectionDate" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
       <el-col :span="12"><el-form-item label="整改期限 *"><el-date-picker v-model="form.deadline" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
-      <el-col :span="12"><el-form-item label="验收证据文件 ID *"><el-input v-model="form.evidenceFileId" /></el-form-item></el-col>
+      <el-col :span="12"><el-form-item label="验收证据文件" required><FileUploadField v-if="createDialog" v-model="form.evidenceFileId" /></el-form-item></el-col>
       <el-col :span="12"><el-form-item label="责任人 ID *"><el-input v-model="form.responsibleUserId" /></el-form-item></el-col>
     </el-row></el-form><template #footer><el-button @click="createDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="create">登记</el-button></template></el-dialog>
-    <el-dialog v-model="actionDialog" title="提交纠正预防措施" width="680px"><el-form label-position="top">
+    <el-dialog v-model="actionDialog" title="提交纠正预防措施" width="min(680px, calc(100vw - 32px))" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving"><el-form label-position="top" :disabled="saving">
       <el-form-item label="根本原因 *"><el-input v-model="action.rootCause" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
       <el-form-item label="纠正措施 *"><el-input v-model="action.correction" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
       <el-form-item label="预防措施 *"><el-input v-model="action.preventiveAction" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
-      <el-form-item label="措施证据文件 ID *"><el-input v-model="action.fileId" /></el-form-item>
-    </el-form><template #footer><el-button @click="actionDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitAction">提交复验</el-button></template></el-dialog>
-    <el-dialog v-model="eventsDialog" :title="`${selected?.ncrNo ?? ''} · 处理历程`" width="700px"><el-timeline><el-timeline-item v-for="event in events" :key="event.id" :timestamp="event.createdAt"><strong>{{event.action}}</strong> · {{event.fromStatus || '新建'}} → {{event.toStatus}}<p style="white-space:pre-wrap">{{event.note}}</p><small>操作人 {{event.actorId}}<template v-if="event.fileId"> · 文件 {{event.fileId}}</template></small></el-timeline-item></el-timeline></el-dialog>
+      <el-form-item label="措施证据文件" required><FileUploadField v-if="actionDialog" v-model="action.fileId" /></el-form-item>
+    </el-form><template #footer><el-button :disabled="saving" @click="actionDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitAction">提交复验</el-button></template></el-dialog>
+    <el-dialog v-model="eventsDialog" :title="`${selected?.ncrNo ?? ''} · 处理历程`" width="700px"><el-timeline><el-timeline-item v-for="event in events" :key="event.id" :timestamp="event.createdAt"><strong>{{event.action}}</strong> · {{event.fromStatus || '新建'}} → {{event.toStatus}}<p style="white-space:pre-wrap">{{event.note}}</p><small>操作人 {{event.actorId}}</small><div v-if="event.fileId"><FileEvidenceActions :file-id="event.fileId" /></div></el-timeline-item></el-timeline></el-dialog>
   </div>
 </template>
