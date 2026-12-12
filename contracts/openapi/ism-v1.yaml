@@ -4292,6 +4292,16 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SavePerson' } } } }
       responses: { '200': { description: Supplier person created, content: { application/json: { schema: { $ref: '#/components/schemas/PersonResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
   /resources/persons/{id}:
+    get:
+      operationId: getSupplierPerson
+      tags: [SupplierResource]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Supplier person detail with masked document number, content: { application/json: { schema: { $ref: '#/components/schemas/PersonResponse' } } } }
+        '401': { $ref: '#/components/responses/ApiFailure' }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '404': { $ref: '#/components/responses/ApiFailure' }
     put:
       operationId: updateSupplierPerson
       tags: [SupplierResource]

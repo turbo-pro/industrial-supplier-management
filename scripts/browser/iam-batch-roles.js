@@ -79,4 +79,23 @@ async page => {
   await page.getByRole('dialog', { name: '确认替换角色授权', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
   await grantsSaved;
 
+  await page.goto(new URL('/resources/persons', page.url()).href);
+  await page.getByRole('button', { name: '查看人员 人员详情验收 的详情', exact: true }).click();
+  const personDetail = page.getByRole('dialog', { name: '人员详情', exact: true });
+  await personDetail.getByText('**************1234', { exact: true }).waitFor();
+  await personDetail.getByText('巡检员', { exact: true }).waitFor();
+  const missing = await page.request.get(new URL('/api/resources/persons/90003', page.url()).href, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  check(missing.status() === 404, 'Missing personnel must return 404');
+  const limitedLogin = await page.request.post(new URL('/api/auth/login', page.url()).href, {
+    data: { tenantCode: fixture.code, username: 'batch-one', password: 'Batch#Pass123', deviceId: 'person-detail-browser' },
+  });
+  const limitedToken = (await limitedLogin.json()).data?.accessToken;
+  check(!!limitedToken, 'Limited user login failed');
+  const denied = await page.request.get(new URL('/api/resources/persons/90002', page.url()).href, {
+    headers: { Authorization: `Bearer ${limitedToken}` },
+  });
+  check(denied.status() === 403, 'Personnel details must enforce the read action');
+
 }

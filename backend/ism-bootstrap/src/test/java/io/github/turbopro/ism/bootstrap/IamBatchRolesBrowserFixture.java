@@ -30,6 +30,17 @@ class IamBatchRolesBrowserFixture {
     @Test void realBrowserWorkflowAndFinalDatabaseAssertions()throws Exception{
         Path control=Path.of(Objects.requireNonNull(System.getProperty("ism.browser.fixture-dir"))).toRealPath();
         var f=IamBatchRoleData.seed(jdbc,tenants,plans,access);
+        long organization = jdbc.queryForObject(
+                "SELECT id FROM iam_organization WHERE tenant_id=? AND parent_id IS NULL", Long.class, f.tenant());
+        jdbc.update("""
+                INSERT INTO sup_supplier(id,tenant_id,organization_id,supplier_code,supplier_name,supplier_type,status,created_by,updated_by)
+                VALUES(90001,?,?,'PERSON-FIXTURE','人员验收供应商','SERVICE_PROVIDER','ACTIVE',?,?)
+                """, f.tenant(), organization, f.admin(), f.admin());
+        jdbc.update("""
+                INSERT INTO res_supplier_person(id,tenant_id,organization_id,supplier_id,person_code,person_name,id_type,
+                    id_number_hash,id_number_masked,job_title,created_by,updated_by)
+                VALUES(90002,?,?,90001,'PERSON-DETAIL','人员详情验收','NATIONAL_ID',REPEAT('a',64),'**************1234','巡检员',?,?)
+                """, f.tenant(), organization, f.admin(), f.admin());
         Files.writeString(control.resolve("fixture.json"),new ObjectMapper().writeValueAsString(Map.of("code",f.code(),"first",f.first(),"second",f.second(),"unchanged",f.unchanged(),"baseRole",f.baseRole())));
         Files.writeString(control.resolve("ready"),"http://127.0.0.1:"+port);
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
