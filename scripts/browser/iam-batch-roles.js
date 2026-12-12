@@ -293,10 +293,14 @@ async page => {
   const rectificationDownload = page.waitForEvent('download');
   await issue.getByRole('button', { name: '下载', exact: true }).click();
   check((await rectificationDownload).suggestedFilename() === 'rectification-proof.pdf', 'Rectification evidence download failed');
-  await issue.getByRole('button', { name: '通过', exact: true }).click();
+  await issue.getByRole('button', { name: '查看隐患 ISSUE-PROOF 的详情', exact: true }).click();
+  const issueDetail = page.getByRole('dialog', { name: '隐患整改详情', exact: true });
+  await issueDetail.getByText('已安装防护罩', { exact: true }).waitFor();
+  await issueDetail.getByRole('button', { name: '验收通过', exact: true }).click();
   const verifyIssue = page.getByRole('dialog', { name: '验收通过', exact: true });
   await verifyIssue.getByRole('textbox').fill('现场复查通过');
   await verifyIssue.getByRole('button', { name: '确定', exact: true }).click();
   await issue.getByText('已关闭', { exact: true }).waitFor();
+  await issueDetail.getByText('现场复查通过', { exact: true }).waitFor();
 
 }

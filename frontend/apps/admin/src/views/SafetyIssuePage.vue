@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted,reactive,ref}from'vue';import{useRoute}from'vue-router';import{ElMessage,ElMessageBox}from'element-plus';import{Plus,Refresh,Search}from'@element-plus/icons-vue';import type{components}from'@ism/api-client';import{useSessionStore}from'../stores/session';import PersonalTableViews from '../components/PersonalTableViews.vue';import FileUploadField from '../components/FileUploadField.vue';
+import {onMounted,reactive,ref,watch}from'vue';import{useRoute}from'vue-router';import{ElMessage,ElMessageBox}from'element-plus';import{Plus,Refresh,Search}from'@element-plus/icons-vue';import type{components}from'@ism/api-client';import{useSessionStore}from'../stores/session';import PersonalTableViews from '../components/PersonalTableViews.vue';import FileUploadField from '../components/FileUploadField.vue';
 import FileEvidenceActions from '../components/FileEvidenceActions.vue';
 type Issue=components['schemas']['SafetyIssue'];type Project=components['schemas']['ProjectSummary'];const route=useRoute(),session=useSessionStore(),loading=ref(false),dialog=ref(false),issues=ref<Issue[]>([]),projects=ref<Project[]>([]),total=ref(0);const q=reactive({keyword:'',status:'',page:0,size:20});const form=reactive({issueNo:'',title:'',projectId:'',category:'BEHAVIOR' as components['schemas']['SafetyIssueCategory'],severity:'MEDIUM' as components['schemas']['SafetyIssueSeverity'],description:'',location:'',discoveredAt:'',deadline:'',responsibleUserId:''});const statuses={OPEN:'待整改',PENDING_REVIEW:'待验收',CLOSED:'已关闭'},severities={LOW:'低',MEDIUM:'中',HIGH:'高',CRITICAL:'重大'};
 const columnDefinitions=[{key:'issueNo',label:'隐患编号',required:true,width:150},{key:'title',label:'隐患/项目/供应商',required:true,width:260},{key:'severity',label:'等级',required:false,width:100},{key:'deadline',label:'整改期限',required:false,width:130},{key:'status',label:'状态',required:false,width:120}];
@@ -42,12 +42,61 @@ async function submitRectification() {
     rectificationBusy.value = false;
   }
 }
-async function verify(row:Issue,decision:'PASS'|'REJECT'){const comment=(await ElMessageBox.prompt('请输入验收意见',decision==='PASS'?'验收通过':'驳回整改',{inputPattern:/.+/})).value;const{error}=await session.client.POST('/safety/issues/{id}/verification',{params:{path:{id:row.id}},body:{decision,comment,version:row.version}});if(error)ElMessage.error(error.error.message);else await load();}onMounted(()=>{if(typeof route.query.keyword==='string')q.keyword=route.query.keyword;void load();});
+const issueDetail = ref<Issue>();
+const verifying = ref(false);
+watch(() => session.accessToken, () => { issueDetail.value = undefined; });
+
+async function verify(row: Issue, decision: 'PASS' | 'REJECT') {
+  if (verifying.value) return;
+  const token = session.accessToken;
+  verifying.value = true;
+  try {
+    let comment: string;
+    try {
+      comment = (await ElMessageBox.prompt('请输入验收意见', decision === 'PASS' ? '验收通过' : '驳回整改',
+        { inputValidator: value => typeof value === 'string' && value.trim().length > 0 && value.length <= 1000
+          || '请填写验收意见，最多 1000 字' })).value;
+    } catch { return; }
+    if (token !== session.accessToken) return;
+    const { data, error } = await session.client.POST('/safety/issues/{id}/verification', {
+      params: { path: { id: row.id } }, body: { decision, comment: comment.trim(), version: row.version },
+    });
+    if (token !== session.accessToken) return;
+    if (!data?.data) {
+      ElMessage.error(error?.error.message ?? '验收未完成，请刷新后核对');
+      return;
+    }
+    if (issueDetail.value?.id === row.id) issueDetail.value = data.data;
+    ElMessage.success('验收结果已保存');
+    await load();
+  } catch {
+    if (token === session.accessToken) ElMessage.error('验收结果暂未确认，请刷新台账核对');
+  } finally {
+    verifying.value = false;
+  }
+}
+onMounted(()=>{if(typeof route.query.keyword==='string')q.keyword=route.query.keyword;void load();});
 </script>
 <template><div class="page"><div class="page-heading"><div><h1>安全隐患整改</h1><p>登记、整改、复查和关闭工业现场安全隐患</p></div><el-button type="primary" :icon="Plus" @click="open">登记隐患</el-button></div><el-card shadow="never" class="filter-card"><el-form inline><el-form-item label="关键词"><el-input v-model="q.keyword" :prefix-icon="Search" clearable/></el-form-item><el-form-item label="状态"><el-select v-model="q.status" clearable style="width:150px"><el-option v-for="(value,key) in statuses" :key="key" :label="value" :value="key"/></el-select></el-form-item><el-button type="primary" @click="load">查询</el-button><el-button :icon="Refresh" @click="q.keyword='';q.status='';load()">重置</el-button></el-form></el-card>
 <el-card shadow="never" class="table-card"><PersonalTableViews table-key="safety.issue" :defaults="columnDefinitions" @change="tableColumns=$event"/><el-table :key="tableColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="issues"><el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :label="columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='title'"><strong>{{row.title}}</strong><div class="subtext">{{row.projectName}} · {{row.supplierName}}</div></template><template v-else-if="column.key==='severity'">{{severities[row.severity as keyof typeof severities]}}</template><el-tag v-else-if="column.key==='status'" :type="row.overdue?'danger':''">{{row.overdue?'已逾期':statuses[row.status as keyof typeof statuses]}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column><el-table-column label="整改证据" min-width="245"><template #default="{row}">
   <FileEvidenceActions :file-id="row.rectificationFileId" />
-</template></el-table-column><el-table-column label="操作" width="180" fixed="right"><template #default="{row}"><el-button v-if="row.status==='OPEN'" link type="primary" @click="rectify(row)">提交整改</el-button><template v-if="row.status==='PENDING_REVIEW'"><el-button link type="success" @click="verify(row,'PASS')">通过</el-button><el-button link type="danger" @click="verify(row,'REJECT')">驳回</el-button></template></template></el-table-column></el-table></el-card>
+</template></el-table-column><el-table-column label="操作" width="210" fixed="right"><template #default="{row}"><el-button link type="primary" :aria-label="`查看隐患 ${row.issueNo} 的详情`" @click="issueDetail = row">详情</el-button><el-button v-if="row.status==='OPEN'" link type="primary" @click="rectify(row)">提交整改</el-button><template v-if="row.status==='PENDING_REVIEW'"><el-button link type="success" @click="verify(row,'PASS')">通过</el-button><el-button link type="danger" @click="verify(row,'REJECT')">驳回</el-button></template></template></el-table-column></el-table></el-card>
+<el-drawer :model-value="!!issueDetail" title="隐患整改详情" size="min(520px, 100vw)" @close="issueDetail = undefined">
+  <el-descriptions v-if="issueDetail" :column="1" border>
+    <el-descriptions-item label="隐患">{{ issueDetail.issueNo }} · {{ issueDetail.title }}</el-descriptions-item>
+    <el-descriptions-item label="项目">{{ issueDetail.projectName }}</el-descriptions-item>
+    <el-descriptions-item label="状态">{{ statuses[issueDetail.status] }}</el-descriptions-item>
+    <el-descriptions-item label="隐患描述">{{ issueDetail.description }}</el-descriptions-item>
+    <el-descriptions-item label="整改说明">{{ issueDetail.rectificationNote || '—' }}</el-descriptions-item>
+    <el-descriptions-item label="整改证据"><FileEvidenceActions :file-id="issueDetail.rectificationFileId" /></el-descriptions-item>
+    <el-descriptions-item label="验收意见">{{ issueDetail.verificationComment || '—' }}</el-descriptions-item>
+    <el-descriptions-item label="验收时间">{{ issueDetail.verifiedAt?.replace('T', ' ').slice(0, 19) || '—' }}</el-descriptions-item>
+  </el-descriptions>
+  <template v-if="issueDetail?.status === 'PENDING_REVIEW'" #footer>
+    <el-button :disabled="verifying" @click="verify(issueDetail, 'REJECT')">驳回整改</el-button>
+    <el-button type="primary" :loading="verifying" @click="verify(issueDetail, 'PASS')">验收通过</el-button>
+  </template>
+</el-drawer>
 <el-dialog v-model="rectificationOpen" title="提交整改" width="min(560px, calc(100vw - 32px))"
   :close-on-click-modal="false" :close-on-press-escape="!rectificationBusy" :show-close="!rectificationBusy">
   <p>{{ rectificationIssue?.issueNo }} · {{ rectificationIssue?.title }}</p>
