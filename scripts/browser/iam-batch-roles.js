@@ -245,10 +245,18 @@ async page => {
   await checkInDialog.getByRole('button', { name: '签到', exact: true }).click();
   await checkInDialog.waitFor({ state: 'hidden' });
   const attendance = page.getByRole('row').filter({ hasText: '验收作业区' });
-  await attendance.getByRole('button', { name: '签退', exact: true }).click();
+  await attendance.getByRole('button', { name: '查看 人员详情验收 的出入记录', exact: true }).click();
+  const attendanceDetail = page.getByRole('dialog', { name: '现场出入记录', exact: true });
+  await attendanceDetail.getByText('在场', { exact: true }).waitFor();
+  await attendanceDetail.getByRole('button', { name: '签退', exact: true }).click();
   const checkOut = page.getByRole('dialog', { name: '签退 人员详情验收', exact: true });
   await checkOut.getByRole('textbox').fill('作业结束');
   await checkOut.getByRole('button', { name: '确定', exact: true }).click();
   await attendance.getByText('已签退', { exact: true }).waitFor();
+  await attendanceDetail.getByText('作业结束', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await attendanceDetail.waitFor({ state: 'hidden' });
+  await attendance.getByRole('button', { name: '查看 人员详情验收 的出入记录', exact: true }).click();
+  await attendanceDetail.getByText('作业结束', { exact: true }).waitFor();
 
 }

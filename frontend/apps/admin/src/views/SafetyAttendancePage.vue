@@ -15,6 +15,36 @@ const dialog = ref(false);
 const saving = ref(false);
 const rows = ref<Attendance[]>([]);
 const selectedAttendance = ref<Attendance | null>(null);
+const attendanceDetailId = ref<string>();
+const attendanceDetailLoading = ref(false);
+const attendanceDetailError = ref('');
+const checkingOutId = ref<string>();
+let attendanceDetailRequest = 0;
+
+function closeAttendanceDetail() {
+  attendanceDetailRequest++;
+  attendanceDetailId.value = undefined;
+  selectedAttendance.value = null;
+}
+
+async function openAttendanceDetail(id: string) {
+  const request = ++attendanceDetailRequest;
+  attendanceDetailId.value = id;
+  selectedAttendance.value = null;
+  attendanceDetailLoading.value = true;
+  attendanceDetailError.value = '';
+  try {
+    const { data, error } = await session.client.GET('/safety/attendance/{id}', { params: { path: { id } } });
+    if (request !== attendanceDetailRequest) return;
+    if (data?.data) selectedAttendance.value = data.data;
+    else attendanceDetailError.value = error?.error.message ?? '出入记录读取失败，请重试';
+  } catch {
+    if (request === attendanceDetailRequest) attendanceDetailError.value = '出入记录读取失败，请重试';
+  } finally {
+    if (request === attendanceDetailRequest) attendanceDetailLoading.value = false;
+  }
+}
+
 const persons = ref<Person[]>([]);
 const total = ref(0);
 const query = reactive({ personId: '', openOnly: false, page: 0, size: 20 });
@@ -46,6 +76,7 @@ async function checkCredentials() {
 }
 watch(() => [dialog.value, form.personId], () => { void checkCredentials(); });
 watch(() => session.accessToken, () => {
+  closeAttendanceDetail();
   dialog.value = false;
   form.personId = '';
   void checkCredentials();
@@ -99,27 +130,40 @@ async function checkIn() {
 }
 
 async function checkOut(row: Attendance) {
-  let note = '';
+  if (checkingOutId.value || row.checkOutAt) return;
+  checkingOutId.value = row.id;
+  const token = session.accessToken;
   try {
-    note = (await ElMessageBox.prompt('可填写签退说明', `签退 ${row.personName}`,
-      { inputValue: '', inputValidator: value => value.length <= 500 || '说明不能超过 500 字' })).value;
-  } catch { return; }
-  const { error } = await session.client.POST('/safety/attendance/{id}/check-out', {
-    params: { path: { id: row.id } }, body: { note, version: row.version }
-  });
-  if (error) { ElMessage.error(error.error.message); return; }
-  ElMessage.success('签退成功');
-  await load();
+    let note: string;
+    try {
+      note = (await ElMessageBox.prompt('可填写签退说明', `签退 ${row.personName}`, {
+        inputValue: '', inputValidator: value => value.length <= 500 || '说明不能超过 500 字',
+      })).value;
+    } catch { return; }
+    if (token !== session.accessToken) return;
+    const { data, error } = await session.client.POST('/safety/attendance/{id}/check-out', {
+      params: { path: { id: row.id } }, body: { note, version: row.version },
+    });
+    if (token !== session.accessToken) return;
+    if (!data?.data) {
+      ElMessage.error(error?.error.message ?? '签退未完成，请重新查询');
+      if (attendanceDetailId.value === row.id) await openAttendanceDetail(row.id);
+      return;
+    }
+    if (attendanceDetailId.value === row.id) selectedAttendance.value = data.data;
+    ElMessage.success('签退成功');
+    await load();
+  } catch {
+    if (token === session.accessToken) ElMessage.error('签退结果暂未确认，请重新查询');
+  } finally {
+    checkingOutId.value = undefined;
+  }
 }
 
-onMounted(async () => {
-  await load();
-  const attendanceId=route.query.attendanceId;
-  if(typeof attendanceId!=='string'||!/^[1-9]\d*$/.test(attendanceId))return;
-  const {data,error}=await session.client.GET('/safety/attendance/{id}',{params:{path:{id:attendanceId}}});
-  if(error||!data?.data){ElMessage.error(error?.error.message??'出入记录不存在或无权查看');return;}
-  selectedAttendance.value=data.data;
-});
+onMounted(() => { void load(); });
+watch(() => route.query.attendanceId, id => {
+  if (typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id)) void openAttendanceDetail(id);
+}, { immediate: true });
 </script>
 
 <template>
@@ -139,7 +183,10 @@ onMounted(async () => {
       <PersonalTableViews table-key="safety.attendance" :defaults="columnDefinitions" @change="tableColumns=$event"/>
       <el-table :key="tableColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="rows">
         <el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :label="columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='personName'">{{row.personName}}<div class="subtext">{{row.personCode}}</div></template><el-tag v-else-if="column.key==='status'" :type="row.checkOutAt?'info':'success'">{{row.checkOutAt?'已签退':'在场'}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column>
-        <el-table-column label="操作" width="100" fixed="right"><template #default="{row}"><el-button v-if="!row.checkOutAt" link type="primary" @click="checkOut(row)">签退</el-button></template></el-table-column>
+        <el-table-column label="操作" width="130" fixed="right"><template #default="{row}">
+          <el-button link type="primary" :aria-label="`查看 ${row.personName} 的出入记录`" @click="openAttendanceDetail(row.id)">详情</el-button>
+          <el-button v-if="!row.checkOutAt" link type="primary" :disabled="!!checkingOutId" @click="checkOut(row)">签退</el-button>
+        </template></el-table-column>
       </el-table>
       <div class="pagination"><el-pagination :current-page="query.page+1" :total="total" :page-size="query.size" layout="total, prev, pager, next" @current-change="(page: number) => {query.page=page-1;load()}" /></div>
     </el-card>
@@ -161,13 +208,24 @@ onMounted(async () => {
       </el-form>
       <template #footer><el-button :disabled="saving" @click="dialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="checkIn">签到</el-button></template>
     </el-dialog>
-    <el-drawer :model-value="!!selectedAttendance" title="现场出入记录" size="480px" @close="selectedAttendance=null">
-      <template v-if="selectedAttendance">
-        <p>人员：{{selectedAttendance.personName}}（{{selectedAttendance.personCode}}）</p>
-        <p>供应商：{{selectedAttendance.supplierName}} · 项目：{{selectedAttendance.projectName}}</p>
-        <p>现场：{{selectedAttendance.siteName}}</p>
-        <p>签到：{{selectedAttendance.checkInAt}} · 签退：{{selectedAttendance.checkOutAt??'未签退'}}</p>
-        <p v-if="selectedAttendance.checkOutNote">签退说明：{{selectedAttendance.checkOutNote}}</p>
+    <el-drawer :model-value="!!attendanceDetailId" title="现场出入记录" size="min(500px, 100vw)" @close="closeAttendanceDetail">
+      <p v-if="attendanceDetailLoading" role="status">正在读取出入记录…</p>
+      <template v-else-if="attendanceDetailError">
+        <el-alert :title="attendanceDetailError" type="error" :closable="false" />
+        <el-button v-if="attendanceDetailId" @click="openAttendanceDetail(attendanceDetailId)">重试读取记录</el-button>
+      </template>
+      <el-descriptions v-else-if="selectedAttendance" :column="1" border>
+        <el-descriptions-item label="人员">{{ selectedAttendance.personName }}（{{ selectedAttendance.personCode }}）</el-descriptions-item>
+        <el-descriptions-item label="供应商">{{ selectedAttendance.supplierName }}</el-descriptions-item>
+        <el-descriptions-item label="项目">{{ selectedAttendance.projectName }}</el-descriptions-item>
+        <el-descriptions-item label="现场">{{ selectedAttendance.siteName }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ selectedAttendance.checkOutAt ? '已签退' : '在场' }}</el-descriptions-item>
+        <el-descriptions-item label="签到时间">{{ selectedAttendance.checkInAt }}</el-descriptions-item>
+        <el-descriptions-item label="签退时间">{{ selectedAttendance.checkOutAt || '未签退' }}</el-descriptions-item>
+        <el-descriptions-item v-if="selectedAttendance.checkOutAt" label="签退说明">{{ selectedAttendance.checkOutNote || '—' }}</el-descriptions-item>
+      </el-descriptions>
+      <template v-if="selectedAttendance && !selectedAttendance.checkOutAt" #footer>
+        <el-button type="primary" :loading="checkingOutId === selectedAttendance.id" @click="checkOut(selectedAttendance)">签退</el-button>
       </template>
     </el-drawer>
   </div>
