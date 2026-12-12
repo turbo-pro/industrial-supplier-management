@@ -29,10 +29,29 @@ public class WorkflowService {
     public WorkflowModels.InstanceTimeline myInstanceTimeline(long id) {
         var identity = TenantContext.require();
         var row = mapper.instanceStartedBy(identity.tenantId(), identity.actorId(), id);
+        return timeline(row, identity.tenantId());
+    }
+
+    public WorkflowModels.MonitorPage monitorInstances(String keyword, WorkflowModels.InstanceStatus status,
+                                                         WorkflowModels.InstanceResult result, int page) {
+        int size = 20;
+        String search = keyword == null || keyword.isBlank() ? null
+                : "%" + keyword.strip().replace("=", "==").replace("%", "=%").replace("_", "=_") + "%";
+        var rows = mapper.monitorInstances(TenantContext.require().tenantId(), search,
+                status == null ? null : status.name(), result == null ? null : result.name(), (long) page * size, size + 1);
+        return new WorkflowModels.MonitorPage(rows.stream().limit(size).toList(), rows.size() > size);
+    }
+
+    public WorkflowModels.InstanceTimeline monitorTimeline(long id) {
+        long tenantId = TenantContext.require().tenantId();
+        return timeline(mapper.instanceById(tenantId, id), tenantId);
+    }
+
+    private WorkflowModels.InstanceTimeline timeline(WorkflowModels.InstanceRow row, long tenantId) {
         if (row == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
         int limit = 200;
         var historyRows = history.createHistoricTaskInstanceQuery()
-                .taskTenantId(Long.toString(identity.tenantId())).processInstanceId(row.processInstanceId())
+                .taskTenantId(Long.toString(tenantId)).processInstanceId(row.processInstanceId())
                 .orderByHistoricTaskInstanceStartTime().desc().orderByTaskId().desc().listPage(0, limit + 1);
         if (historyRows.isEmpty()) return new WorkflowModels.InstanceTimeline(instance(row), List.of(), false);
 
@@ -41,7 +60,7 @@ public class WorkflowService {
                         && (value.length() < 19 || value.compareTo(Long.toString(Long.MAX_VALUE)) <= 0))
                 .map(Long::parseLong).distinct().toList();
         var names = new HashMap<String, String>();
-        if (!actors.isEmpty()) mapper.actorNames(identity.tenantId(), actors)
+        if (!actors.isEmpty()) mapper.actorNames(tenantId, actors)
                 .forEach(actor -> names.put(actor.id(), actor.displayName()));
 
         var comments = new HashMap<String, Comment>();

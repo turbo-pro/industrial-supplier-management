@@ -88,6 +88,12 @@ class IamBatchRolesBrowserFixture {
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM wf_business_instance
+                WHERE tenant_id=? AND business_id='WF-MONITOR-OTHER'
+                  AND starter_id=? AND definition_version=2 AND status='RUNNING'
+                """, Long.class, f.tenant(), Long.parseLong(approverId))).isOne();
+
         assertThat(jdbc.queryForList("""
                 SELECT c.TYPE_ FROM ACT_HI_COMMENT c JOIN wf_business_instance i ON i.process_instance_id=c.PROC_INST_ID_
                 WHERE i.tenant_id=? AND i.business_id='WF-DEMO-2' AND c.TYPE_ IN ('ISM_APPROVE','ISM_REJECT')

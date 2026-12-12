@@ -23,6 +23,12 @@ public final class WorkflowModels {
     public record InstanceRow(long id,long definitionId,int definitionVersion,String processInstanceId,long starterId,String businessType,String businessId,String status,String result,LocalDateTime startedAt,LocalDateTime finishedAt) {}
     public record InstanceView(String id,String definitionId,int definitionVersion,String processInstanceId,String businessType,String businessId,String status,String result,LocalDateTime startedAt,LocalDateTime finishedAt) {}
     public record TaskView(String id,String processInstanceId,String taskDefinitionKey,String name,String assignee,LocalDateTime createdAt,String businessType,String businessId) {}
+    public enum InstanceStatus { RUNNING, COMPLETED, CANCELLED }
+    public enum InstanceResult { APPROVED, REJECTED, CANCELLED }
+    public record MonitorRow(String id, String definitionName, int definitionVersion, String starterId,
+                             String starterName, String businessType, String businessId, String status,
+                             String result, LocalDateTime startedAt, LocalDateTime finishedAt) {}
+    public record MonitorPage(List<MonitorRow> items, boolean hasNext) {}
     public record TimelineNode(String id, String name, String assignee, String assigneeName, String status,
                                Decision decision, String comment, LocalDateTime startedAt, LocalDateTime finishedAt) {}
     public record InstanceTimeline(InstanceView instance, List<TimelineNode> nodes, boolean truncated) {}

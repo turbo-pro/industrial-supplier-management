@@ -3269,6 +3269,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/instances/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkflowMonitorInstances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/instances/monitor/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkflowMonitorTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/tasks/my": {
         parameters: {
             query?: never;
@@ -7708,6 +7740,29 @@ export interface components {
         };
         WorkflowInstanceListResponse: components["schemas"]["SuccessEnvelope"] & {
             data?: components["schemas"]["WorkflowInstance"][];
+        };
+        WorkflowMonitorRow: {
+            id: string;
+            definitionName: string;
+            definitionVersion: number;
+            starterId: string;
+            starterName?: string | null;
+            businessType: string;
+            businessId: string;
+            /** @enum {string} */
+            status: "RUNNING" | "COMPLETED" | "CANCELLED";
+            /** @enum {string|null} */
+            result?: "APPROVED" | "REJECTED" | "CANCELLED" | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
+        WorkflowMonitorPageResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                items: components["schemas"]["WorkflowMonitorRow"][];
+                hasNext: boolean;
+            };
         };
         WorkflowTimelineNode: {
             id: string;
@@ -15677,6 +15732,58 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Starter-scoped workflow timeline with up to 200 recent nodes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowInstanceTimelineResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+        };
+    };
+    listWorkflowMonitorInstances: {
+        parameters: {
+            query?: {
+                keyword?: string;
+                status?: "RUNNING" | "COMPLETED" | "CANCELLED";
+                result?: "APPROVED" | "REJECTED" | "CANCELLED";
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tenant workflow monitor page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowMonitorPageResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+        };
+    };
+    getWorkflowMonitorTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tenant monitor timeline */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -4,7 +4,7 @@ import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 
 type Timeline = components['schemas']['WorkflowInstanceTimelineResponse']['data'];
-const props = defineProps<{ instanceId: string }>();
+const props = defineProps<{ instanceId: string; monitor?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const session = useSessionStore();
 const view = ref<Timeline>();
@@ -18,9 +18,10 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const { data, error: failure } = await session.client.GET('/workflows/instances/my/{id}/timeline', {
-      params: { path: { id: props.instanceId } },
-    });
+    const options = { params: { path: { id: props.instanceId } } };
+    const { data, error: failure } = props.monitor
+      ? await session.client.GET('/workflows/instances/monitor/{id}/timeline', options)
+      : await session.client.GET('/workflows/instances/my/{id}/timeline', options);
     if (!active) return;
     if (!data?.data) error.value = failure?.error.message ?? '办理历程读取失败';
     else view.value = data.data;

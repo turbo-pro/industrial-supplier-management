@@ -24,6 +24,7 @@ export default createRouter({history:createWebHistory(),routes:[
   {path:'/messages/inbox',component:InboxPage,meta:{title:'我的消息'}},
   {path:'/search',component:BusinessSearchPage,meta:{title:'业务全局搜索'}},
   {path:'/workflow/definitions',component:()=>import('./views/WorkflowDefinitionPage.vue'),meta:{title:'流程定义'}},
+  {path:'/workflow/monitor',component:()=>import('./views/WorkflowMonitorPage.vue'),meta:{title:'流程监控'}},
   {path:'/workflow/tasks',component:()=>import('./views/WorkflowTaskPage.vue'),meta:{title:'我的待办'}},
   {path:'/resources/search',component:BusinessSearchPage,meta:{title:'业务全局搜索'}},
   {path:'/suppliers/exit-tasks',component:ExitTaskPage,meta:{title:'我的退出待办'}},

@@ -905,6 +905,38 @@ async page => {
   check(deniedVersion.status() === 403, 'Published version must require definition view permission');
   const missingVersion = await page.request.get(historyUrl + '/999', { headers: standardHeaders });
   check(missingVersion.status() === 404, 'Unknown version must return 404');
+  const foreignStart = await page.request.post(new URL('/api/workflows/instances', page.url()).href, {
+    headers: { Authorization: `Bearer ${approverToken}` }, data: { definitionCode: 'supplier_review', businessId: 'WF-MONITOR-OTHER' },
+  });
+  check(foreignStart.ok(), 'A different user must be able to start the published workflow');
+  const foreignId = (await foreignStart.json()).data.id;
+  const monitorUrl = new URL('/api/workflows/instances/monitor', page.url()).href;
+  for (const url of [monitorUrl, monitorUrl + '/' + foreignId + '/timeline']) {
+    const deniedMonitor = await page.request.get(url, { headers: { Authorization: `Bearer ${approverToken}` } });
+    check(deniedMonitor.status() === 403, 'Starting workflows alone must not grant monitor access');
+  }
+  const monitorMenu = workflowNav.getByText('流程监控', { exact: true });
+  if (!await monitorMenu.isVisible()) await workflowNav.getByText('流程中心', { exact: true }).click();
+  await monitorMenu.click();
+  await page.getByRole('heading', { name: '流程监控', exact: true }).waitFor();
+  const monitorFilters = page.getByRole('form', { name: '流程实例筛选' });
+  await monitorFilters.getByRole('textbox', { name: '关键词', exact: true }).fill('WF-MONITOR');
+  await monitorFilters.getByRole('combobox', { name: '状态', exact: true }).press('ArrowDown');
+  await page.getByRole('option', { name: '审批中', exact: true }).click();
+  await monitorFilters.getByRole('button', { name: '查询', exact: true }).click();
+  const otherInstance = page.getByRole('row').filter({ hasText: 'WF-MONITOR-OTHER' });
+  await otherInstance.getByText('质量批准员', { exact: true }).waitFor();
+  await page.getByRole('row').filter({ hasText: 'WF-DEMO-2' }).waitFor({ state: 'hidden' });
+  await otherInstance.getByRole('button', { name: '办理历程', exact: true }).click();
+  await timeline.getByText('材料初审', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await timeline.waitFor({ state: 'hidden' });
+  await monitorFilters.getByRole('button', { name: '重置', exact: true }).click();
+  await monitorFilters.getByRole('combobox', { name: '结果', exact: true }).press('ArrowDown');
+  await page.getByRole('option', { name: '已驳回', exact: true }).click();
+  await monitorFilters.getByRole('button', { name: '查询', exact: true }).click();
+  await page.getByRole('row').filter({ hasText: 'WF-DEMO-2' }).getByText('已驳回', { exact: true }).waitFor();
+  await otherInstance.waitFor({ state: 'hidden' });
 
 
 }

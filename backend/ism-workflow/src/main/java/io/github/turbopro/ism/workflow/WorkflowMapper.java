@@ -61,6 +61,29 @@ public interface WorkflowMapper extends TenantScopedMapper {
         """)
     WorkflowModels.InstanceRow instanceStartedBy(long tenantId, long actorId, long id);
 
+    @Select("""
+        <script>
+        SELECT CAST(i.id AS CHAR) id,d.definition_name,i.definition_version,CAST(i.starter_id AS CHAR) starter_id,
+               u.display_name starter_name,i.business_type,i.business_id,i.status,i.result,i.started_at,i.finished_at
+        FROM wf_business_instance i
+        JOIN wf_definition d ON d.tenant_id=i.tenant_id AND d.id=i.definition_id
+        LEFT JOIN iam_user u ON u.tenant_id=i.tenant_id AND u.id=i.starter_id
+        WHERE i.tenant_id=#{tenantId}
+        <if test="keyword != null">AND (i.business_id LIKE #{keyword} ESCAPE '=' OR d.definition_name LIKE #{keyword} ESCAPE '=')</if>
+        <if test="status != null">AND i.status=#{status}</if>
+        <if test="result != null">AND i.result=#{result}</if>
+        ORDER BY i.started_at DESC,i.id DESC LIMIT #{limit} OFFSET #{offset}
+        </script>
+        """)
+    List<WorkflowModels.MonitorRow> monitorInstances(long tenantId, String keyword, String status, String result,
+                                                       long offset, int limit);
+
+    @Select("""
+        SELECT id,definition_id,definition_version,process_instance_id,starter_id,business_type,business_id,
+               status,result,started_at,finished_at FROM wf_business_instance WHERE tenant_id=#{tenantId} AND id=#{id}
+        """)
+    WorkflowModels.InstanceRow instanceById(long tenantId, long id);
+
     record ActorName(String id, String displayName) {}
     @Select("""
         <script>

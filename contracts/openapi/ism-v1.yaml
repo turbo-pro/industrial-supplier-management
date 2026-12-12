@@ -3743,6 +3743,24 @@ paths:
       security: [{ bearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: Starter-scoped workflow timeline with up to 200 recent nodes, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceTimelineResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
+  /workflows/instances/monitor:
+    get:
+      operationId: listWorkflowMonitorInstances
+      tags: [Workflow]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: keyword, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { type: string, enum: [RUNNING, COMPLETED, CANCELLED] } }
+        - { name: result, in: query, schema: { type: string, enum: [APPROVED, REJECTED, CANCELLED] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses: { '200': { description: Tenant workflow monitor page, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowMonitorPageResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' } }
+  /workflows/instances/monitor/{id}/timeline:
+    get:
+      operationId: getWorkflowMonitorTimeline
+      tags: [Workflow]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Tenant monitor timeline, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowInstanceTimelineResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/tasks/my:
     get:
       operationId: listMyWorkflowTasks
@@ -7133,6 +7151,33 @@ components:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/WorkflowInstance' } } }]
     WorkflowInstanceListResponse:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/WorkflowInstance' } } } }]
+    WorkflowMonitorRow:
+      type: object
+      required: [id, definitionName, definitionVersion, starterId, businessType, businessId, status, startedAt]
+      properties:
+        id: { type: string }
+        definitionName: { type: string }
+        definitionVersion: { type: integer }
+        starterId: { type: string }
+        starterName: { type: string, nullable: true }
+        businessType: { type: string }
+        businessId: { type: string }
+        status: { type: string, enum: [RUNNING, COMPLETED, CANCELLED] }
+        result: { type: string, enum: [APPROVED, REJECTED, CANCELLED], nullable: true }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
+    WorkflowMonitorPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, hasNext]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/WorkflowMonitorRow' } }
+                hasNext: { type: boolean }
     WorkflowTimelineNode:
       type: object
       required: [id, status, startedAt]

@@ -76,3 +76,9 @@ B2-11 流程定义的「版本历史」按版次分页显示发布人和时间�
 B2-12/13 「流程定义 → 我的发起 → 办理历程」查询当前租户且当前发起人所有的实例，GET /api/workflows/instances/my/{id}/timeline 返回记录及最近 200 个 Flowable 人工任务节点，按时间查看节点名称、状态、办理人、意见和开始/结束时间。新办理动作使用 Flowable 类型化审批意见，区分逐节点通过和驳回。较早版本保留既有意见，未记录的逐节点判定仅按可查状态展示。无数据库迁移，回退查询和入口可保留已记录的意见。
 
 2026-12-13 管理端构建、真实 Chrome、Flowable 和隔离 MySQL 通过。覆盖运行中待认领、两节点分别通过和驳回、办理人与意见回查、同租户其他发起人不得读取，以及引擎表中的审批意见。证据见 output/playwright/iam-batch-roles-e2e-1797118497531/database-assertions.txt。管理员跨发起人监控、异常节点处理和业务回调继续待交付。
+
+## 租户流程监控
+
+B2-12 「流程中心 → 流程监控」使用专项权限 workflow:instance:monitor，提供本租户跨发起人的实例查询及只读历程。GET /api/workflows/instances/monitor 支持按流程名称或业务编号检索、按状态与结果筛选及每页 20 条。GET /api/workflows/instances/monitor/{id}/timeline 复用流程节点历程。两个接口均以会话租户限定范围。V113 新增菜单与专项权限，其他角色由租户管理员按需授权。撤下应用入口可保留迁移和既有实例记录。
+
+2026-12-13 管理端构建、真实 Chrome、Flowable 和隔离 MySQL 通过。覆盖菜单进入、按关键词和审批中状态查询其他发起人的实例、打开节点历程、筛选已驳回及普通发起人访问监控接口被拒绝。证据见 output/playwright/iam-batch-roles-e2e-1797118871228/database-assertions.txt。多页数据及跨租户组合未单独联验。异常处置与回调状态继续待交付。

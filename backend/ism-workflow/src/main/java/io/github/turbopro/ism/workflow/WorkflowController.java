@@ -6,6 +6,7 @@ import io.github.turbopro.ism.common.infrastructure.web.ApiResponseFactory;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -45,6 +46,22 @@ public class WorkflowController {
     @RequiresPermission("workflow:instance:start")
     public ApiResponse<WorkflowModels.InstanceTimeline> myInstanceTimeline(@PathVariable @Positive long id) {
         return responses.success(service.myInstanceTimeline(id));
+    }
+
+    @GetMapping("/instances/monitor")
+    @RequiresPermission("workflow:instance:monitor")
+    public ApiResponse<WorkflowModels.MonitorPage> monitorInstances(
+            @RequestParam(required = false) @Size(max = 128) String keyword,
+            @RequestParam(required = false) WorkflowModels.InstanceStatus status,
+            @RequestParam(required = false) WorkflowModels.InstanceResult result,
+            @RequestParam(defaultValue = "0") @Min(0) int page) {
+        return responses.success(service.monitorInstances(keyword, status, result, page));
+    }
+
+    @GetMapping("/instances/monitor/{id}/timeline")
+    @RequiresPermission("workflow:instance:monitor")
+    public ApiResponse<WorkflowModels.InstanceTimeline> monitorTimeline(@PathVariable @Positive long id) {
+        return responses.success(service.monitorTimeline(id));
     }
 
     @GetMapping("/tasks/my") @RequiresPermission("workflow:task:view") ApiResponse<List<WorkflowModels.TaskView>> myTasks(){return responses.success(service.myTasks());}
