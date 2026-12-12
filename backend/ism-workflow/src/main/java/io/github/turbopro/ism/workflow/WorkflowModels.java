@@ -2,6 +2,7 @@ package io.github.turbopro.ism.workflow;
 
 import jakarta.validation.constraints.*;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 public final class WorkflowModels {
@@ -15,6 +16,9 @@ public final class WorkflowModels {
     public record DefinitionRow(long id,long tenantId,String definitionCode,String definitionName,String businessType,String draftBpmn,String status,int currentVersion,int version,LocalDateTime updatedAt) {}
     public record DefinitionView(String id,String code,String name,String businessType,String bpmnXml,String status,int currentVersion,int version,LocalDateTime updatedAt) {}
     public record DefinitionVersionRow(long id,long definitionId,int definitionVersion,String processDefinitionId,String bpmnXml) {}
+    public record PublishedSummary(int definitionVersion, String publisherId, String publisherName, LocalDateTime publishedAt) {}
+    public record PublishedPage(List<PublishedSummary> items, boolean hasNext) {}
+    public record PublishedSnapshot(int definitionVersion, String bpmnXml) {}
     public record StartInstance(@NotBlank @Size(max=64) String definitionCode,@NotBlank @Size(max=128) String businessId,Map<String,Object> variables) {}
     public record InstanceRow(long id,long definitionId,int definitionVersion,String processInstanceId,long starterId,String businessType,String businessId,String status,String result,LocalDateTime startedAt,LocalDateTime finishedAt) {}
     public record InstanceView(String id,String definitionId,int definitionVersion,String processInstanceId,String businessType,String businessId,String status,String result,LocalDateTime startedAt,LocalDateTime finishedAt) {}

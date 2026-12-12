@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
+import WorkflowVersionHistory from '../components/WorkflowVersionHistory.vue';
 import WorkflowSequenceEditor from '../components/WorkflowSequenceEditor.vue';
 import { useSessionStore } from '../stores/session';
 
@@ -15,6 +16,7 @@ const editing = ref<Draft>();
 const designing = ref(false);
 const selected = ref<Definition>();
 const starting = ref<Definition>();
+const historyTarget = ref<Definition>();
 const businessId = ref('');
 const loading = ref(false);
 const instanceLoading = ref(false);
@@ -64,6 +66,14 @@ function openEditor(row?: Definition) {
     bpmnXml: row.bpmnXml, version: row.version }
     : { code: '', name: '', businessType: '', bpmnXml: '', version: 0 };
   formError.value = '';
+}
+
+function copyPublishedXml(xml: string) {
+  const row = historyTarget.value;
+  if (!row) return;
+  historyTarget.value = undefined;
+  openEditor(row);
+  if (editing.value) editing.value.bpmnXml = xml;
 }
 
 function insertStarter() {
@@ -190,6 +200,7 @@ function loadWorkspace() {
   definitions.value = [];
   instances.value = [];
   editing.value = undefined;
+  historyTarget.value = undefined;
   starting.value = undefined;
   if (session.accessToken) {
     void loadDefinitions();
@@ -218,10 +229,11 @@ onMounted(loadWorkspace);
             <el-tag v-if="row.status === 'DRAFT'" type="info">草稿</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" min-width="200">
+        <el-table-column label="操作" min-width="260">
           <template #default="{ row }">
             <el-button link type="primary" :disabled="busy" @click="openEditor(row)">编辑草稿</el-button>
             <el-button v-if="row.status === 'DRAFT'" link type="primary" :disabled="busy" @click="publish(row)">发布</el-button>
+            <el-button v-if="row.currentVersion" link type="primary" :disabled="busy" @click="historyTarget = row">版本历史</el-button>
             <el-button v-if="row.currentVersion" link type="primary" :disabled="busy" @click="openStart(row)">发起</el-button>
           </template>
         </el-table-column>
@@ -247,6 +259,9 @@ onMounted(loadWorkspace);
         <el-table-column prop="processInstanceId" label="流程实例 ID" min-width="150" show-overflow-tooltip />
       </el-table>
     </el-card>
+
+    <WorkflowVersionHistory v-if="historyTarget" :definition-id="historyTarget.id" :definition-name="historyTarget.name"
+      :current-version="historyTarget.currentVersion" @close="historyTarget = undefined" @copy="copyPublishedXml" />
 
     <el-dialog :model-value="!!editing" :title="selected ? '编辑流程草稿' : '新建流程'"
       width="min(840px, calc(100vw - 32px))" :close-on-click-modal="false" :close-on-press-escape="!busy"

@@ -3702,6 +3702,20 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SaveWorkflowDefinition' } } } }
       responses: { '200': { description: Workflow draft updated, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowDefinitionResponse' } } } }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
+  /workflows/definitions/{id}/versions:
+    get:
+      operationId: listPublishedWorkflowVersions
+      tags: [Workflow]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }]
+      responses: { '200': { description: Published workflow versions, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowPublishedPageResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
+  /workflows/definitions/{id}/versions/{version}:
+    get:
+      operationId: getPublishedWorkflowVersion
+      tags: [Workflow]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }, { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+      responses: { '200': { description: Immutable BPMN of a published workflow version, content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowPublishedSnapshotResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' } }
   /workflows/definitions/{id}/publish:
     post:
       operationId: publishWorkflowDefinition
@@ -7076,6 +7090,34 @@ components:
       properties:
         decision: { type: string, enum: [APPROVE, REJECT] }
         comment: { type: string, maxLength: 500 }
+    WorkflowPublishedSummary:
+      type: object
+      required: [definitionVersion, publisherId, publishedAt]
+      properties:
+        definitionVersion: { type: integer }
+        publisherId: { type: string }
+        publisherName: { type: string, nullable: true }
+        publishedAt: { type: string, format: date-time }
+    WorkflowPublishedPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, hasNext]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/WorkflowPublishedSummary' } }
+                hasNext: { type: boolean }
+    WorkflowPublishedSnapshot:
+      type: object
+      required: [definitionVersion, bpmnXml]
+      properties:
+        definitionVersion: { type: integer }
+        bpmnXml: { type: string }
+    WorkflowPublishedSnapshotResponse:
+      allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/WorkflowPublishedSnapshot' } } }]
     WorkflowDefinitionResponse:
       allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/WorkflowDefinition' } } }]
     WorkflowDefinitionListResponse:

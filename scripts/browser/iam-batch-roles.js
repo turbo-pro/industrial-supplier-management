@@ -860,5 +860,32 @@ async page => {
     headers: { Authorization: `Bearer ${limitedToken}` },
   });
   check(deniedInstances.status() === 403, 'Workflow instance history must require permission');
+  await page.route('**/api/workflows/definitions/*/versions?page=0', route => route.abort('failed'), { times: 1 });
+  await flow.getByRole('button', { name: '版本历史', exact: true }).click();
+  const workflowHistory = page.getByRole('dialog', { name: '流程版本历史', exact: true });
+  await workflowHistory.getByRole('alert').filter({ hasText: '版本历史读取失败' }).waitFor();
+  await workflowHistory.getByRole('button', { name: '重试读取版本', exact: true }).click();
+  await workflowHistory.getByRole('row').filter({ hasText: '第 2 版' }).getByText('当前', { exact: true }).waitFor();
+  await workflowHistory.getByRole('button', { name: '查看第 1 版', exact: true }).click();
+  const historicalSource = workflowHistory.getByRole('textbox', { name: '历史 BPMN XML', exact: true });
+  await historicalSource.waitFor();
+  const source = await historicalSource.inputValue();
+  check(source.includes('人工审批') && !source.includes('材料初审'), 'First release must retain its original BPMN');
+  await workflowHistory.getByRole('button', { name: '复制为草稿', exact: true }).click();
+  await page.getByRole('dialog', { name: '复制已发布版本', exact: true })
+    .getByRole('button', { name: '复制到编辑区', exact: true }).click();
+  check(await editFlow.getByRole('textbox', { name: /BPMN XML/ }).inputValue() === source, 'History copy must populate draft editor');
+  await editFlow.getByRole('button', { name: '保存草稿', exact: true }).click();
+  await editFlow.waitFor({ state: 'hidden' });
+  await flow.getByText('已发布第 2 版', { exact: true }).waitFor();
+  await flow.getByText('草稿', { exact: true }).waitFor();
+  const workflows = await page.request.get(new URL('/api/workflows/definitions', page.url()).href, { headers: standardHeaders });
+  const workflowId = (await workflows.json()).data.find(item => item.code === 'supplier_review').id;
+  const historyUrl = new URL(`/api/workflows/definitions/${workflowId}/versions`, page.url()).href;
+  const deniedVersion = await page.request.get(historyUrl + '/1', { headers: { Authorization: `Bearer ${limitedToken}` } });
+  check(deniedVersion.status() === 403, 'Published version must require definition view permission');
+  const missingVersion = await page.request.get(historyUrl + '/999', { headers: standardHeaders });
+  check(missingVersion.status() === 404, 'Unknown version must return 404');
+
 
 }

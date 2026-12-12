@@ -4,15 +4,33 @@ import io.github.turbopro.ism.common.api.ApiResponse;
 import io.github.turbopro.ism.common.infrastructure.authorization.RequiresPermission;
 import io.github.turbopro.ism.common.infrastructure.web.ApiResponseFactory;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
+@Validated
 @RestController @RequestMapping("/api/workflows")
 public class WorkflowController {
     private final WorkflowService service;private final ApiResponseFactory responses;
     public WorkflowController(WorkflowService service,ApiResponseFactory responses){this.service=service;this.responses=responses;}
     @GetMapping("/definitions") @RequiresPermission("workflow:definition:view") ApiResponse<List<WorkflowModels.DefinitionView>> definitions(){return responses.success(service.definitions());}
     @GetMapping("/definitions/{id}") @RequiresPermission("workflow:definition:view") ApiResponse<WorkflowModels.DefinitionView> definition(@PathVariable long id){return responses.success(service.definition(id));}
+    @GetMapping("/definitions/{id}/versions")
+    @RequiresPermission("workflow:definition:view")
+    public ApiResponse<WorkflowModels.PublishedPage> publishedVersions(
+            @PathVariable @Positive long id, @RequestParam(defaultValue = "0") @Min(0) int page) {
+        return responses.success(service.publishedVersions(id, page));
+    }
+
+    @GetMapping("/definitions/{id}/versions/{version}")
+    @RequiresPermission("workflow:definition:view")
+    public ApiResponse<WorkflowModels.PublishedSnapshot> publishedVersion(
+            @PathVariable @Positive long id, @PathVariable @Positive int version) {
+        return responses.success(service.publishedVersion(id, version));
+    }
+
     @PostMapping("/definitions") @RequiresPermission("workflow:definition:manage") ApiResponse<WorkflowModels.DefinitionView> create(@Valid @RequestBody WorkflowModels.SaveDefinition command){return responses.success(service.create(command));}
     @PutMapping("/definitions/{id}") @RequiresPermission("workflow:definition:manage") ApiResponse<WorkflowModels.DefinitionView> update(@PathVariable long id,@Valid @RequestBody WorkflowModels.SaveDefinition command){return responses.success(service.update(id,command));}
     @PostMapping("/definitions/{id}/publish") @RequiresPermission("workflow:definition:manage") ApiResponse<WorkflowModels.DefinitionView> publish(@PathVariable long id,@RequestParam int version){return responses.success(service.publish(id,version));}

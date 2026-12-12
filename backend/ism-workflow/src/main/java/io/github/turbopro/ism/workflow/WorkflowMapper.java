@@ -22,6 +22,16 @@ public interface WorkflowMapper extends TenantScopedMapper {
     int markPublished(long tenantId,long actorId,long id,int definitionVersion,int version);
     @Select("SELECT id,definition_id,definition_version,process_definition_id,bpmn_xml FROM wf_definition_version WHERE tenant_id=#{tenantId} AND definition_id=#{definitionId} AND definition_version=#{definitionVersion}")
     WorkflowModels.DefinitionVersionRow definitionVersion(long tenantId,long definitionId,int definitionVersion);
+    @Select("""
+        SELECT v.definition_version,CAST(v.published_by AS CHAR) publisher_id,
+               u.display_name publisher_name,v.published_at
+        FROM wf_definition_version v
+        LEFT JOIN iam_user u ON u.tenant_id=v.tenant_id AND u.id=v.published_by
+        WHERE v.tenant_id=#{tenantId} AND v.definition_id=#{id}
+        ORDER BY v.definition_version DESC LIMIT #{size} OFFSET #{offset}
+        """)
+    List<WorkflowModels.PublishedSummary> publishedVersions(long tenantId, long id, int size, long offset);
+
     @Insert("INSERT INTO wf_business_instance(id,tenant_id,definition_id,definition_version,process_instance_id,starter_id,business_type,business_id) VALUES(#{id},#{tenantId},#{definitionId},#{definitionVersion},#{processInstanceId},#{starterId},#{businessType},#{businessId})")
     int insertInstance(long id,long tenantId,long definitionId,int definitionVersion,String processInstanceId,long starterId,String businessType,String businessId);
     @Select("SELECT id,definition_id,definition_version,process_instance_id,starter_id,business_type,business_id,status,result,started_at,finished_at FROM wf_business_instance WHERE tenant_id=#{tenantId} AND process_instance_id=#{processInstanceId}")

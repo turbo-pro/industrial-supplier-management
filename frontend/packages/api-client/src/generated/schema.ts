@@ -3173,6 +3173,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/definitions/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPublishedWorkflowVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/definitions/{id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublishedWorkflowVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/definitions/{id}/publish": {
         parameters: {
             query?: never;
@@ -7628,6 +7660,26 @@ export interface components {
             /** @enum {string} */
             decision: "APPROVE" | "REJECT";
             comment?: string;
+        };
+        WorkflowPublishedSummary: {
+            definitionVersion: number;
+            publisherId: string;
+            publisherName?: string | null;
+            /** Format: date-time */
+            publishedAt: string;
+        };
+        WorkflowPublishedPageResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                items: components["schemas"]["WorkflowPublishedSummary"][];
+                hasNext: boolean;
+            };
+        };
+        WorkflowPublishedSnapshot: {
+            definitionVersion: number;
+            bpmnXml: string;
+        };
+        WorkflowPublishedSnapshotResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: components["schemas"]["WorkflowPublishedSnapshot"];
         };
         WorkflowDefinitionResponse: components["schemas"]["SuccessEnvelope"] & {
             data?: components["schemas"]["WorkflowDefinition"];
@@ -15444,6 +15496,59 @@ export interface operations {
             403: components["responses"]["ApiFailure"];
             404: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
+        };
+    };
+    listPublishedWorkflowVersions: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published workflow versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowPublishedPageResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+        };
+    };
+    getPublishedWorkflowVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Immutable BPMN of a published workflow version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowPublishedSnapshotResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
         };
     };
     publishWorkflowDefinition: {

@@ -87,6 +87,15 @@ class IamBatchRolesBrowserFixture {
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM wf_definition d
+                JOIN wf_definition_version first ON first.tenant_id=d.tenant_id AND first.definition_id=d.id
+                JOIN wf_definition_version latest ON latest.tenant_id=d.tenant_id AND latest.definition_id=d.id
+                WHERE d.tenant_id=? AND d.definition_code='supplier_review' AND d.status='DRAFT' AND d.current_version=2
+                  AND first.definition_version=1 AND latest.definition_version=2
+                  AND d.draft_bpmn=first.bpmn_xml AND latest.bpmn_xml LIKE '%材料初审%'
+                """, Long.class, f.tenant())).isOne();
+
         assertThat(jdbc.queryForList("""
                 SELECT CONCAT(definition_version, ':', status, ':', result) FROM wf_business_instance
                 WHERE tenant_id=? AND business_id IN ('WF-DEMO-1','WF-DEMO-2') ORDER BY business_id

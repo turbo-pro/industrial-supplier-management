@@ -22,6 +22,20 @@ public class WorkflowService {
     }
 
     public WorkflowModels.DefinitionView definition(long id){return view(require(id));}
+    public WorkflowModels.PublishedPage publishedVersions(long id, int page) {
+        var definition = require(id);
+        int pageSize = 20;
+        var rows = mapper.publishedVersions(definition.tenantId(), id, pageSize + 1, (long) page * pageSize);
+        return new WorkflowModels.PublishedPage(rows.stream().limit(pageSize).toList(), rows.size() > pageSize);
+    }
+
+    public WorkflowModels.PublishedSnapshot publishedVersion(long id, int version) {
+        var definition = require(id);
+        var snapshot = mapper.definitionVersion(definition.tenantId(), id, version);
+        if (snapshot == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
+        return new WorkflowModels.PublishedSnapshot(snapshot.definitionVersion(), snapshot.bpmnXml());
+    }
+
     @Transactional public WorkflowModels.DefinitionView create(WorkflowModels.SaveDefinition command){if(command.version()!=0)throw new ApiException(CommonErrorCode.VALIDATION_FAILED,"新建流程的 version 必须为 0");validator.validate(command.bpmnXml(),command.code());var i=TenantContext.require();long id=ids.nextId();try{mapper.insertDefinition(id,i.tenantId(),i.actorId(),command.code(),command.name().trim(),command.businessType(),command.bpmnXml());}catch(DuplicateKeyException e){throw new ApiException(CommonErrorCode.CONFLICT,"流程编码已存在");}return view(require(id));}
     @Transactional public WorkflowModels.DefinitionView update(long id,WorkflowModels.SaveDefinition command){var row=require(id);if(!row.definitionCode().equals(command.code()))throw new ApiException(CommonErrorCode.VALIDATION_FAILED,"流程编码创建后不可修改");if(row.currentVersion()>0&&!row.businessType().equals(command.businessType()))throw new ApiException(CommonErrorCode.VALIDATION_FAILED,"已有发布版本的流程不能修改业务类型");validator.validate(command.bpmnXml(),command.code());var i=TenantContext.require();if(mapper.updateDefinition(i.tenantId(),i.actorId(),id,command.name().trim(),command.businessType(),command.bpmnXml(),Objects.requireNonNull(command.version()))!=1)throw new ApiException(CommonErrorCode.CONFLICT);return view(require(id));}
     @Transactional public WorkflowModels.DefinitionView publish(long id,int version){var row=require(id);if(row.version()!=version)throw new ApiException(CommonErrorCode.CONFLICT);validator.validate(row.draftBpmn(),row.definitionCode());var i=TenantContext.require();int next=row.currentVersion()+1;try{var deployment=repository.createDeployment().tenantId(Long.toString(i.tenantId())).name(row.definitionName()+" v"+next).addString(row.definitionCode()+".bpmn20.xml",row.draftBpmn()).deploy();var process=repository.createProcessDefinitionQuery().deploymentId(deployment.getId()).singleResult();if(process==null)throw new ApiException(CommonErrorCode.VALIDATION_FAILED,"部署后未找到流程定义");mapper.insertVersion(ids.nextId(),i.tenantId(),i.actorId(),id,next,row.draftBpmn(),deployment.getId(),process.getId());if(mapper.markPublished(i.tenantId(),i.actorId(),id,next,version)!=1)throw new ApiException(CommonErrorCode.CONFLICT);}catch(org.flowable.common.engine.api.FlowableException e){throw new ApiException(CommonErrorCode.VALIDATION_FAILED,"BPMN 部署校验失败: "+e.getMessage());}return view(require(id));}
