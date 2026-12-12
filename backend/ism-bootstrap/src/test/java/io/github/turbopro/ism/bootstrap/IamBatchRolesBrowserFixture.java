@@ -72,6 +72,16 @@ class IamBatchRolesBrowserFixture {
         long deadline=System.nanoTime()+Duration.ofMinutes(5).toNanos();
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
+        assertThat(jdbc.queryForList("""
+                SELECT requirements FROM qua_standard_version WHERE tenant_id=? AND code='STANDARD-E2E' ORDER BY edition
+                """, String.class, f.tenant())).containsExactly("首版检查外观", "新版增加尺寸检查");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM qua_standard_version
+                WHERE tenant_id=? AND code='STANDARD-E2E'
+                  AND ((edition=1 AND published_at IS NOT NULL AND version=1)
+                    OR (edition=2 AND published_at IS NULL AND version=1))
+                """, Long.class, f.tenant())).isEqualTo(2);
+
         assertThat(jdbc.queryForObject("""
                 SELECT responsible_user_id FROM qua_nonconformance WHERE tenant_id=? AND ncr_no='NCR-UPLOAD'
                 """, Long.class, f.tenant())).isEqualTo(Long.parseLong(f.first()));

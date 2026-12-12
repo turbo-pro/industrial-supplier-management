@@ -4519,6 +4519,42 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CheckOutSitePerson' } } } }
       responses: { '200': { description: Person checked out, content: { application/json: { schema: { $ref: '#/components/schemas/SafetyAttendanceResponse' } } } }, '409': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/standards:
+    get:
+      operationId: listQualityStandards
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }]
+      responses: { '200': { description: Quality standard result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityStandardPageResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' } }
+    post:
+      operationId: createQualityStandard
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateQualityStandard' } } } }
+      responses: { '200': { description: Quality standard result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityStandardResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/standards/{id}:
+    put:
+      operationId: editQualityStandard
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EditQualityStandard' } } } }
+      responses: { '200': { description: Quality standard result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityStandardResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/standards/{id}/publish:
+    post:
+      operationId: publishQualityStandard
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublishQualityStandard' } } } }
+      responses: { '200': { description: Quality standard result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityStandardResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' } }
+  /quality/standards/{id}/revisions:
+    post:
+      operationId: reviseQualityStandard
+      tags: [Quality]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Quality standard result, content: { application/json: { schema: { $ref: '#/components/schemas/QualityStandardResponse' } } } }, '403': { $ref: '#/components/responses/ApiFailure' }, '404': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' }, '400': { $ref: '#/components/responses/ApiFailure' } }
   /quality/nonconformances:
     get:
       operationId: listQualityNonconformances
@@ -6648,6 +6684,60 @@ components:
     SafetyAttendancePage: { type: object, required: [total, page, size, items], properties: { total: { type: integer, format: int64 }, page: { type: integer }, size: { type: integer }, items: { type: array, items: { $ref: '#/components/schemas/SafetyAttendance' } } } }
     SafetyAttendanceResponse: { allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/SafetyAttendance' } } }] }
     SafetyAttendancePageResponse: { allOf: [{ $ref: '#/components/schemas/SuccessEnvelope' }, { type: object, properties: { data: { $ref: '#/components/schemas/SafetyAttendancePage' } } }] }
+    QualityStandardContent:
+      type: object
+      required: [name, category, requirements]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        category: { type: string, minLength: 1, maxLength: 120 }
+        requirements: { type: string, minLength: 1, maxLength: 4000 }
+    CreateQualityStandard:
+      type: object
+      required: [code, content]
+      properties:
+        code: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
+        content: { $ref: '#/components/schemas/QualityStandardContent' }
+    EditQualityStandard:
+      type: object
+      required: [content, version]
+      properties:
+        content: { $ref: '#/components/schemas/QualityStandardContent' }
+        version: { type: integer, minimum: 0 }
+    PublishQualityStandard:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 0 }
+    QualityStandard:
+      allOf:
+        - $ref: '#/components/schemas/QualityStandardContent'
+        - type: object
+          required: [id, code, edition, version]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            edition: { type: integer }
+            version: { type: integer }
+            publishedAt: { type: string, format: date-time, nullable: true }
+    QualityStandardResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/QualityStandard' }
+    QualityStandardPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [items, hasNext]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/QualityStandard' } }
+                hasNext: { type: boolean }
     QualityNcrCategory: { type: string, enum: [MATERIAL, PROCESS, DELIVERY, DOCUMENT, OTHER] }
     QualityNcrSeverity: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] }
     QualityNcrStatus: { type: string, enum: [OPEN, PENDING_REVIEW, CLOSED] }

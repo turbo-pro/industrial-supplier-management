@@ -4232,6 +4232,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/standards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listQualityStandards"];
+        put?: never;
+        post: operations["createQualityStandard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/standards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["editQualityStandard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/standards/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publishQualityStandard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/standards/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviseQualityStandard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/nonconformances": {
         parameters: {
             query?: never;
@@ -6893,6 +6957,39 @@ export interface components {
         };
         SafetyAttendancePageResponse: components["schemas"]["SuccessEnvelope"] & {
             data?: components["schemas"]["SafetyAttendancePage"];
+        };
+        QualityStandardContent: {
+            name: string;
+            category: string;
+            requirements: string;
+        };
+        CreateQualityStandard: {
+            code: string;
+            content: components["schemas"]["QualityStandardContent"];
+        };
+        EditQualityStandard: {
+            content: components["schemas"]["QualityStandardContent"];
+            version: number;
+        };
+        PublishQualityStandard: {
+            version: number;
+        };
+        QualityStandard: components["schemas"]["QualityStandardContent"] & {
+            id: string;
+            code: string;
+            edition: number;
+            version: number;
+            /** Format: date-time */
+            publishedAt?: string | null;
+        };
+        QualityStandardResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: components["schemas"]["QualityStandard"];
+        };
+        QualityStandardPageResponse: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                items: components["schemas"]["QualityStandard"][];
+                hasNext: boolean;
+            };
         };
         /** @enum {string} */
         QualityNcrCategory: "MATERIAL" | "PROCESS" | "DELIVERY" | "DOCUMENT" | "OTHER";
@@ -17552,6 +17649,146 @@ export interface operations {
                     "application/json": components["schemas"]["SafetyAttendanceResponse"];
                 };
             };
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    listQualityStandards: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quality standard result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityStandardPageResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    createQualityStandard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateQualityStandard"];
+            };
+        };
+        responses: {
+            /** @description Quality standard result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityStandardResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    editQualityStandard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditQualityStandard"];
+            };
+        };
+        responses: {
+            /** @description Quality standard result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityStandardResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    publishQualityStandard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishQualityStandard"];
+            };
+        };
+        responses: {
+            /** @description Quality standard result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityStandardResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
+            409: components["responses"]["ApiFailure"];
+        };
+    };
+    reviseQualityStandard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quality standard result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityStandardResponse"];
+                };
+            };
+            400: components["responses"]["ApiFailure"];
+            403: components["responses"]["ApiFailure"];
+            404: components["responses"]["ApiFailure"];
             409: components["responses"]["ApiFailure"];
         };
     };

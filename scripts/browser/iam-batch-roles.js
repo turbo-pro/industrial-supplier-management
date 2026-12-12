@@ -394,6 +394,52 @@ async page => {
   });
   check(otherHistory.status() === 404, 'Owned permission must not expose another user’s history');
 
+  const standardNavigation = await page.request.get(new URL('/api/navigation/menus', page.url()).href, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  check(standardNavigation.ok() && (await standardNavigation.json()).data.some(
+    menu => menu.children.some(child => child.route === '/quality/standards'),
+  ), 'Quality standards must be provisioned in tenant navigation');
+  const qualityNav = page.getByRole('navigation').filter({ hasText: '质量管理' });
+  const standardNavItem = qualityNav.getByText('质量标准', { exact: true });
+  if (!await standardNavItem.isVisible()) await qualityNav.getByText('质量管理', { exact: true }).click();
+  await standardNavItem.click();
+  await page.getByRole('heading', { name: '质量标准', exact: true }).waitFor();
+  await page.getByText('暂无质量标准', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '新建标准', exact: true }).click();
+  const standardForm = page.getByRole('dialog', { name: '新建质量标准', exact: true });
+  await standardForm.getByRole('textbox', { name: /标准编码/ }).fill('STANDARD-E2E');
+  await standardForm.getByRole('textbox', { name: /标准名称/ }).fill('来料质量标准');
+  await standardForm.getByRole('textbox', { name: /适用品类/ }).fill('金属板材');
+  await standardForm.getByRole('textbox', { name: /检验要求/ }).fill('首版检查外观');
+  await standardForm.getByRole('button', { name: '保存草稿', exact: true }).click();
+  await standardForm.waitFor({ state: 'hidden' });
+  const standards = page.getByRole('row').filter({ hasText: 'STANDARD-E2E' });
+  await standards.getByRole('button', { name: '发布', exact: true }).click();
+  await page.getByRole('dialog', { name: '发布质量标准' }).getByRole('button', { name: '确定', exact: true }).click();
+  await standards.getByText('已发布', { exact: true }).waitFor();
+  await standards.getByRole('button', { name: '创建下一版', exact: true }).click();
+  const nextStandard = standards.filter({ hasText: '草稿' });
+  await nextStandard.getByRole('button', { name: '编辑', exact: true }).click();
+  const editStandard = page.getByRole('dialog', { name: '编辑标准草稿', exact: true });
+  await editStandard.getByRole('textbox', { name: /检验要求/ }).fill('新版增加尺寸检查');
+  await editStandard.getByRole('button', { name: '保存草稿', exact: true }).click();
+  await editStandard.waitFor({ state: 'hidden' });
+  const firstStandard = standards.filter({ hasText: '已发布' });
+  await firstStandard.getByRole('button', { name: '详情', exact: true }).click();
+  await page.getByRole('dialog', { name: '质量标准详情' }).getByText('首版检查外观', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  const standardUrl = new URL('/api/quality/standards', page.url()).href;
+  const deniedStandards = await page.request.get(standardUrl, { headers: { Authorization: `Bearer ${limitedToken}` } });
+  check(deniedStandards.status() === 403, 'User without standard permission must not see tenant standards');
+  const standardHeaders = { Authorization: `Bearer ${token}` };
+  const loadedStandards = await page.request.get(standardUrl, { headers: standardHeaders });
+  const published = (await loadedStandards.json()).data.items.find(item => item.code === 'STANDARD-E2E' && item.edition === 1);
+  const locked = await page.request.put(standardUrl + '/' + published.id, {
+    headers: standardHeaders, data: { version: published.version, content: { name: '覆盖', category: '金属板材', requirements: '不可覆盖' } },
+  });
+  check(locked.status() === 409, 'Published standard must be immutable');
+
   await page.goto(new URL('/quality/nonconformances', page.url()).href);
   await page.getByRole('button', { name: '登记不符合项', exact: true }).click();
   const ncrForm = page.getByRole('dialog', { name: '登记质量不符合项', exact: true });

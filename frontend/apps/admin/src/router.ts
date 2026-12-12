@@ -8,6 +8,7 @@ import SupplierResourcePage from './views/SupplierResourcePage.vue';
 import SafetyIssuePage from './views/SafetyIssuePage.vue';
 import SafetyCredentialPage from './views/SafetyCredentialPage.vue';
 import SafetyAttendancePage from './views/SafetyAttendancePage.vue';
+import QualityStandardPage from './views/QualityStandardPage.vue';
 import QualityNonconformancePage from './views/QualityNonconformancePage.vue';
 import PerformanceEvaluationPage from './views/PerformanceEvaluationPage.vue';
 import ComingSoonPage from './views/ComingSoonPage.vue';
@@ -36,6 +37,7 @@ export default createRouter({history:createWebHistory(),routes:[
   {path:'/safety/issues',component:SafetyIssuePage,meta:{title:'安全隐患整改'}},
   {path:'/safety/credentials',component:SafetyCredentialPage,meta:{title:'培训与作业凭证'}},
   {path:'/safety/attendance',component:SafetyAttendancePage,meta:{title:'现场出入'}},
+  {path:'/quality/standards',component:QualityStandardPage,meta:{title:'质量标准'}},
   {path:'/quality/nonconformances',component:QualityNonconformancePage,meta:{title:'质量不符合项'}},
   {path:'/performance/evaluations',component:PerformanceEvaluationPage,meta:{title:'供应商绩效'}},
   {path:'/system/support-authorization',component:()=>import('./views/TenantSupportPage.vue'),meta:{title:'支持授权'}},
