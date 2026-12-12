@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import type { components } from '@ism/api-client';
@@ -24,6 +24,38 @@ const createDialog = ref(false);
 const actionDialog = ref(false);
 const eventsDialog = ref(false);
 const selected = ref<Ncr | null>(null);
+const reviewDetailId = ref<string>();
+const reviewDetail = ref<Ncr>();
+const detailError = ref('');
+const detailLoading = ref(false);
+const verifying = ref(false);
+let detailRequest = 0;
+
+function closeReviewDetail() {
+  detailRequest++;
+  reviewDetailId.value = undefined;
+  reviewDetail.value = undefined;
+}
+
+async function openReviewDetail(id: string) {
+  const request = ++detailRequest;
+  const token = session.accessToken;
+  reviewDetailId.value = id;
+  reviewDetail.value = undefined;
+  detailLoading.value = true;
+  detailError.value = '';
+  try {
+    const { data, error } = await session.client.GET('/quality/nonconformances/{id}', { params: { path: { id } } });
+    if (request !== detailRequest || token !== session.accessToken) return;
+    reviewDetail.value = data?.data;
+    if (!reviewDetail.value) detailError.value = error?.error.message ?? '详情读取失败，请重试';
+  } catch {
+    if (request === detailRequest && token === session.accessToken) detailError.value = '详情读取失败，请重试';
+  } finally {
+    if (request === detailRequest) detailLoading.value = false;
+  }
+}
+
 const total = ref(0);
 const filter = reactive({ keyword: '', status: '' as '' | components['schemas']['QualityNcrStatus'], page: 0, size: 20 });
 const form = reactive({ ncrNo: '', projectId: '', title: '', category: 'MATERIAL' as components['schemas']['QualityNcrCategory'],
@@ -112,16 +144,30 @@ async function submitAction() {
 }
 
 async function verify(row: Ncr, decision: 'PASS' | 'REJECT') {
-  let comment = '';
-  try { comment = (await ElMessageBox.prompt('请输入复验结论', decision === 'PASS' ? '复验通过' : '驳回复验',
-    { inputPattern: /\S+/, inputErrorMessage: '复验结论不能为空' })).value; }
-  catch { return; }
-  const { error } = await session.client.POST('/quality/nonconformances/{id}/verification', {
-    params: { path: { id: row.id } }, body: { decision, comment, version: row.version }
-  });
-  if (error) { ElMessage.error(error.error.message); return; }
-  ElMessage.success(decision === 'PASS' ? '复验通过，已关闭' : '已驳回，重新整改');
-  await load();
+  if (verifying.value) return;
+  const token = session.accessToken;
+  verifying.value = true;
+  try {
+    let comment: string;
+    try {
+      comment = (await ElMessageBox.prompt('请输入复验结论', decision === 'PASS' ? '复验通过' : '驳回复验', {
+        inputValidator: value => !!value?.trim() && value.length <= 1000 || '请填写复验结论，最多 1000 字',
+      })).value;
+    } catch { return; }
+    if (token !== session.accessToken) return;
+    const { data, error } = await session.client.POST('/quality/nonconformances/{id}/verification', {
+      params: { path: { id: row.id } }, body: { decision, comment: comment.trim(), version: row.version },
+    });
+    if (token !== session.accessToken) return;
+    if (!data?.data) { ElMessage.error(error?.error.message ?? '复验未完成，请重新核对'); return; }
+    if (reviewDetailId.value === row.id) reviewDetail.value = data.data;
+    ElMessage.success(decision === 'PASS' ? '复验通过，已关闭' : '已驳回，重新整改');
+    await load();
+  } catch {
+    if (token === session.accessToken) ElMessage.error('复验结果暂未确认，请刷新后核对');
+  } finally {
+    verifying.value = false;
+  }
 }
 
 async function showEvents(row: Ncr) {
@@ -134,6 +180,7 @@ async function showEvents(row: Ncr) {
   eventsDialog.value = true;
 }
 
+watch(() => session.accessToken, closeReviewDetail);
 onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.query.keyword; void load(); });
 </script>
 
@@ -147,7 +194,7 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
     </el-form></el-card>
     <el-card shadow="never" class="table-card"><PersonalTableViews table-key="quality.ncr" :defaults="columnDefinitions" @change="tableColumns=$event"/><el-table :key="tableColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="rows">
       <el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :label="columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='title'"><strong>{{row.title}}</strong><div class="subtext">{{row.projectName}} · {{row.supplierName}}</div></template><template v-else-if="column.key==='severity'">{{severities[row.severity as keyof typeof severities]}}</template><template v-else-if="column.key==='quantity'">{{row.defectiveQuantity}} / {{row.inspectedQuantity}} {{row.unit}}</template><el-tag v-else-if="column.key==='status'" :type="row.overdue?'danger':row.status==='CLOSED'?'success':'warning'">{{row.overdue?'已逾期':states[row.status as keyof typeof states]}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column>
-      <el-table-column label="操作" width="210"><template #default="{row}"><el-button v-if="row.status==='OPEN'" link type="primary" @click="openAction(row)">提交措施</el-button><template v-if="row.status==='PENDING_REVIEW'"><el-button link type="success" @click="verify(row,'PASS')">通过</el-button><el-button link type="danger" @click="verify(row,'REJECT')">驳回</el-button></template><el-button link @click="showEvents(row)">历程</el-button></template></el-table-column>
+      <el-table-column label="操作" width="245"><template #default="{row}"><el-button link type="primary" :aria-label="`查看不符合项 ${row.ncrNo} 的详情`" @click="openReviewDetail(row.id)">详情</el-button><el-button v-if="row.status==='OPEN'" link type="primary" @click="openAction(row)">提交措施</el-button><template v-if="row.status==='PENDING_REVIEW'"><el-button link type="success" @click="verify(row,'PASS')">通过</el-button><el-button link type="danger" @click="verify(row,'REJECT')">驳回</el-button></template><el-button link @click="showEvents(row)">历程</el-button></template></el-table-column>
     </el-table><div class="pagination"><el-pagination :current-page="filter.page+1" :total="total" :page-size="filter.size" layout="total, prev, pager, next" @current-change="(page: number) => {filter.page=page-1;load()}" /></div></el-card>
     <el-dialog v-model="createDialog" title="登记质量不符合项" width="min(760px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
@@ -172,6 +219,28 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
       <el-form-item label="预防措施 *"><el-input v-model="action.preventiveAction" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
       <el-form-item label="措施证据文件" required><FileUploadField v-if="actionDialog" v-model="action.fileId" /></el-form-item>
     </el-form><template #footer><el-button :disabled="saving" @click="actionDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitAction">提交复验</el-button></template></el-dialog>
+    <el-drawer :model-value="!!reviewDetailId" title="质量不符合项详情" size="min(560px, 100vw)" @close="closeReviewDetail">
+      <p v-if="detailLoading" role="status">正在读取详情…</p>
+      <template v-else-if="detailError">
+        <el-alert :title="detailError" type="error" :closable="false" />
+        <el-button v-if="reviewDetailId" @click="openReviewDetail(reviewDetailId)">重试读取详情</el-button>
+      </template>
+      <el-descriptions v-else-if="reviewDetail" :column="1" border>
+        <el-descriptions-item label="编号与标题">{{ reviewDetail.ncrNo }} · {{ reviewDetail.title }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ states[reviewDetail.status] }}</el-descriptions-item>
+        <el-descriptions-item label="验收与缺陷数量">{{ reviewDetail.inspectedQuantity }} / {{ reviewDetail.defectiveQuantity }} {{ reviewDetail.unit }}</el-descriptions-item>
+        <el-descriptions-item label="验收证据"><FileEvidenceActions :file-id="reviewDetail.evidenceFileId" /></el-descriptions-item>
+        <el-descriptions-item label="根本原因">{{ reviewDetail.rootCause || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="纠正措施">{{ reviewDetail.correction || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="预防措施">{{ reviewDetail.preventiveAction || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="措施证据"><FileEvidenceActions :file-id="reviewDetail.actionFileId" /></el-descriptions-item>
+        <el-descriptions-item label="复验结论">{{ reviewDetail.verificationComment || '—' }}</el-descriptions-item>
+      </el-descriptions>
+      <template v-if="reviewDetail?.status === 'PENDING_REVIEW'" #footer>
+        <el-button :disabled="verifying" @click="verify(reviewDetail, 'REJECT')">驳回复验</el-button>
+        <el-button type="primary" :loading="verifying" @click="verify(reviewDetail, 'PASS')">复验通过</el-button>
+      </template>
+    </el-drawer>
     <el-dialog v-model="eventsDialog" :title="`${selected?.ncrNo ?? ''} · 处理历程`" width="700px"><el-timeline><el-timeline-item v-for="event in events" :key="event.id" :timestamp="event.createdAt"><strong>{{event.action}}</strong> · {{event.fromStatus || '新建'}} → {{event.toStatus}}<p style="white-space:pre-wrap">{{event.note}}</p><small>操作人 {{event.actorId}}</small><div v-if="event.fileId"><FileEvidenceActions :file-id="event.fileId" /></div></el-timeline-item></el-timeline></el-dialog>
   </div>
 </template>

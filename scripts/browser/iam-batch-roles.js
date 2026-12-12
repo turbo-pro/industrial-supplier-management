@@ -442,10 +442,16 @@ async page => {
   check((await actionDownload).suggestedFilename() === 'quality-measures.pdf', 'Measure evidence download failed');
   await page.keyboard.press('Escape');
   await events.waitFor({ state: 'hidden' });
-  await ncr.getByRole('button', { name: '通过', exact: true }).click();
+  await ncr.getByRole('button', { name: '查看不符合项 NCR-UPLOAD 的详情', exact: true }).click();
+  const qualityDetail = page.getByRole('dialog', { name: '质量不符合项详情', exact: true });
+  await qualityDetail.getByText('重新校正工装', { exact: true }).waitFor();
+  check(await qualityDetail.getByRole('button', { name: '下载', exact: true }).count() === 2,
+    'Review detail should show both evidence files');
+  await qualityDetail.getByRole('button', { name: '复验通过', exact: true }).click();
   const reinspection = page.getByRole('dialog', { name: '复验通过', exact: true });
   await reinspection.getByRole('textbox').fill('复测数据合格');
   await reinspection.getByRole('button', { name: '确定', exact: true }).click();
   await ncr.getByText('已关闭', { exact: true }).waitFor();
+  await qualityDetail.getByText('复测数据合格', { exact: true }).waitFor();
 
 }
