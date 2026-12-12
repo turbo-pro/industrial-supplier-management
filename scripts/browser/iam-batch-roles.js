@@ -269,4 +269,10 @@ async page => {
   await personAttendance;
   await attendance.getByText('已签退', { exact: true }).waitFor();
 
+  await page.getByText('仅看在场', { exact: true }).click();
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await page.getByText('没有符合条件的出入记录', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '重置', exact: true }).click();
+  await attendance.getByText('已签退', { exact: true }).waitFor();
+
 }

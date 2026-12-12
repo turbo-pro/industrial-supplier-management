@@ -88,17 +88,37 @@ const columnDefinitions = [{ key: 'personName', label: '人员', required: true,
   { key: 'status', label: '状态', required: false, width: 110 }];
 const tableColumns = ref(columnDefinitions.map(c => ({ key: c.key, visible: true, width: c.width })));
 
+const attendanceListError = ref('');
+const appliedQuery = ref({ personId: '', openOnly: false });
+let attendanceListRequest = 0;
+function applyAttendanceFilters() {
+  appliedQuery.value = { personId: query.personId.trim(), openOnly: query.openOnly };
+  query.page = 0;
+  void load();
+}
+
 async function load() {
+  const request = ++attendanceListRequest;
+  const token = session.accessToken;
   loading.value = true;
+  attendanceListError.value = '';
   try {
     const { data, error } = await session.client.GET('/safety/attendance', {
-      params: { query: { personId: query.personId || undefined, openOnly: query.openOnly,
-        page: query.page, size: query.size } }
+      params: { query: { personId: appliedQuery.value.personId || undefined,
+        openOnly: appliedQuery.value.openOnly, page: query.page, size: query.size } },
     });
-    if (error) { ElMessage.error(error.error.message); return; }
+    if (request !== attendanceListRequest || token !== session.accessToken) return;
     rows.value = data?.data?.items ?? [];
     total.value = data?.data?.total ?? 0;
-  } finally { loading.value = false; }
+    if (error || !data?.data) attendanceListError.value = error?.error.message ?? '出入记录读取失败，请重试';
+  } catch {
+    if (request !== attendanceListRequest || token !== session.accessToken) return;
+    rows.value = [];
+    total.value = 0;
+    attendanceListError.value = '出入记录读取失败，请重试';
+  } finally {
+    if (request === attendanceListRequest) loading.value = false;
+  }
 }
 
 async function searchPersons(keyword: string) {
@@ -162,8 +182,7 @@ async function checkOut(row: Attendance) {
 
 watch(() => route.query.personId, id => {
   query.personId = typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id) ? id : '';
-  query.page = 0;
-  void load();
+  applyAttendanceFilters();
 }, { immediate: true });
 watch(() => route.query.attendanceId, id => {
   if (typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id)) void openAttendanceDetail(id);
@@ -180,13 +199,17 @@ watch(() => route.query.attendanceId, id => {
       <el-form inline>
         <el-form-item label="人员 ID"><el-input v-model="query.personId" clearable /></el-form-item>
         <el-form-item><el-checkbox v-model="query.openOnly">仅看在场</el-checkbox></el-form-item>
-        <el-button type="primary" @click="query.page=0;load()">查询</el-button>
-        <el-button @click="query.personId='';query.openOnly=false;query.page=0;load()">重置</el-button>
+        <el-button type="primary" @click="applyAttendanceFilters">查询</el-button>
+        <el-button @click="query.personId='';query.openOnly=false;applyAttendanceFilters()">重置</el-button>
       </el-form>
     </el-card>
     <el-card shadow="never" class="table-card">
       <PersonalTableViews table-key="safety.attendance" :defaults="columnDefinitions" @change="tableColumns=$event"/>
-      <el-table :key="tableColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="rows">
+      <div v-if="attendanceListError" role="alert">
+        <el-alert :title="attendanceListError" type="error" :closable="false" />
+        <el-button @click="load">重试查询</el-button>
+      </div>
+      <el-table v-else empty-text="没有符合条件的出入记录" :key="tableColumns.map(c=>c.key+':'+c.visible+':'+c.width).join('|')" v-loading="loading" :data="rows">
         <el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :label="columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='personName'">{{row.personName}}<div class="subtext">{{row.personCode}}</div></template><el-tag v-else-if="column.key==='status'" :type="row.checkOutAt?'info':'success'">{{row.checkOutAt?'已签退':'在场'}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column>
         <el-table-column label="操作" width="130" fixed="right"><template #default="{row}">
           <el-button link type="primary" :aria-label="`查看 ${row.personName} 的出入记录`" @click="openAttendanceDetail(row.id)">详情</el-button>
