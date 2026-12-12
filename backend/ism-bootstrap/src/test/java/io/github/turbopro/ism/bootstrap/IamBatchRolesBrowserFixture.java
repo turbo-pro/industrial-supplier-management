@@ -73,6 +73,10 @@ class IamBatchRolesBrowserFixture {
         while(!Files.exists(control.resolve("finish"))&&System.nanoTime()<deadline){assertThat(Files.exists(control.resolve("abort"))).isFalse();Thread.sleep(100);}
         assertThat(Files.exists(control.resolve("finish"))).isTrue();
         assertThat(jdbc.queryForObject("""
+                SELECT location FROM saf_issue WHERE tenant_id=? AND issue_no='ISSUE-NEW-LOCATION'
+                    AND project_id=90005 AND status='OPEN' AND version=0
+                """, String.class, f.tenant())).isEqualTo("东侧巡检通道");
+        assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM saf_issue i JOIN res_file_object f
                   ON f.tenant_id=i.tenant_id AND f.id=i.rectification_file_id
                 WHERE i.tenant_id=? AND i.id=90006 AND i.status='CLOSED'

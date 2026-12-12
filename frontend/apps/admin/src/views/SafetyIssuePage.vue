@@ -34,7 +34,68 @@ async function load() {
     if (request === listRequest) loading.value = false;
   }
 }
-async function open(){const{data}=await session.client.GET('/projects',{params:{query:{status:'ACTIVE',page:0,size:100}}});projects.value=data?.data?.items??[];Object.assign(form,{issueNo:'',title:'',projectId:'',category:'BEHAVIOR',severity:'MEDIUM',description:'',location:'',discoveredAt:'',deadline:'',responsibleUserId:session.actorId??''});dialog.value=true;}async function save(){if(!form.issueNo||!form.title||!form.projectId||!form.description||!form.discoveredAt||!form.deadline){ElMessage.warning('请完整填写必填项');return;}const{error}=await session.client.POST('/safety/issues',{body:{...form,location:form.location||undefined,version:0}});if(error)ElMessage.error(error.error.message);else{dialog.value=false;await load();}}const rectificationIssue = ref<Issue>();
+const creatingIssue = ref(false);
+const loadingProjects = ref(false);
+const projectError = ref('');
+const createError = ref('');
+
+async function loadProjects() {
+  const token = session.accessToken;
+  loadingProjects.value = true;
+  projectError.value = '';
+  try {
+    const { data } = await session.client.GET('/projects', { params: { query: { status: 'ACTIVE', page: 0, size: 100 } } });
+    if (token !== session.accessToken) return;
+    projects.value = data?.data?.items ?? [];
+    if (!data?.data) projectError.value = '项目读取失败，请重试';
+  } catch {
+    if (token === session.accessToken) projectError.value = '项目读取失败，请重试';
+  } finally {
+    loadingProjects.value = false;
+  }
+}
+function open() {
+  Object.assign(form, { issueNo: '', title: '', projectId: '', category: 'BEHAVIOR', severity: 'MEDIUM',
+    description: '', location: '', discoveredAt: '', deadline: '', responsibleUserId: session.actorId ?? '' });
+  projects.value = [];
+  createError.value = '';
+  dialog.value = true;
+  void loadProjects();
+}
+async function save() {
+  if (creatingIssue.value) return;
+  if (!form.issueNo.trim() || !form.title.trim() || !form.projectId || !form.description.trim()
+      || !form.discoveredAt || !form.deadline) {
+    createError.value = '请完整填写必填项';
+    return;
+  }
+  if (form.deadline < form.discoveredAt.slice(0, 10)) {
+    createError.value = '整改期限不能早于发现日期';
+    return;
+  }
+  const token = session.accessToken;
+  createError.value = '';
+  creatingIssue.value = true;
+  try {
+    const { data, error } = await session.client.POST('/safety/issues', {
+      body: { ...form, issueNo: form.issueNo.trim(), title: form.title.trim(),
+        description: form.description.trim(), location: form.location.trim() || undefined, version: 0 },
+    });
+    if (token !== session.accessToken) return;
+    if (!data?.data) {
+      createError.value = error?.error.message ?? '登记失败，请重试';
+      return;
+    }
+    dialog.value = false;
+    ElMessage.success('隐患已登记');
+    await load();
+  } catch {
+    if (token === session.accessToken) createError.value = '登记结果暂未确认，请按隐患编号查询后再操作';
+  } finally {
+    creatingIssue.value = false;
+  }
+}
+const rectificationIssue = ref<Issue>();
 const rectificationOpen = ref(false);
 const rectificationBusy = ref(false);
 const rectificationError = ref('');
@@ -112,6 +173,8 @@ watch(() => issueDetail.value?.id, () => { history.value = undefined; historyErr
 
 watch(() => session.accessToken, () => {
   issueDetail.value = undefined;
+  dialog.value = false;
+  projects.value = [];
   rectificationOpen.value = false;
   rectificationIssue.value = undefined;
 });
@@ -160,6 +223,7 @@ onMounted(()=>{if(typeof route.query.keyword==='string')q.keyword=route.query.ke
   <el-descriptions v-if="issueDetail" :column="1" border>
     <el-descriptions-item label="隐患">{{ issueDetail.issueNo }} · {{ issueDetail.title }}</el-descriptions-item>
     <el-descriptions-item label="项目">{{ issueDetail.projectName }}</el-descriptions-item>
+    <el-descriptions-item label="现场位置">{{ issueDetail.location || '—' }}</el-descriptions-item>
     <el-descriptions-item label="状态">{{ statuses[issueDetail.status] }}</el-descriptions-item>
     <el-descriptions-item label="隐患描述">{{ issueDetail.description }}</el-descriptions-item>
     <el-descriptions-item label="整改说明">{{ issueDetail.rectificationNote || '—' }}</el-descriptions-item>
@@ -205,5 +269,10 @@ onMounted(()=>{if(typeof route.query.keyword==='string')q.keyword=route.query.ke
     <el-button type="primary" :loading="rectificationBusy" @click="submitRectification">提交验收</el-button>
   </template>
 </el-dialog>
-<el-dialog v-model="dialog" title="登记安全隐患" width="720px"><el-form label-position="top"><el-row :gutter="18"><el-col :span="12"><el-form-item label="隐患编号 *"><el-input v-model="form.issueNo"/></el-form-item></el-col><el-col :span="12"><el-form-item label="隐患标题 *"><el-input v-model="form.title"/></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目 *"><el-select v-model="form.projectId" style="width:100%"><el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="6"><el-form-item label="类别"><el-select v-model="form.category"><el-option label="人员行为" value="BEHAVIOR"/><el-option label="设备设施" value="EQUIPMENT"/><el-option label="环境" value="ENVIRONMENT"/><el-option label="管理" value="MANAGEMENT"/></el-select></el-form-item></el-col><el-col :span="6"><el-form-item label="等级"><el-select v-model="form.severity"><el-option v-for="(value,key) in severities" :key="key" :label="value" :value="key"/></el-select></el-form-item></el-col><el-col :span="24"><el-form-item label="隐患描述 *"><el-input v-model="form.description" type="textarea" :rows="3"/></el-form-item></el-col><el-col :span="12"><el-form-item label="发现时间 *"><el-date-picker v-model="form.discoveredAt" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss"/></el-form-item></el-col><el-col :span="12"><el-form-item label="整改期限 *"><el-date-picker v-model="form.deadline" value-format="YYYY-MM-DD"/></el-form-item></el-col></el-row></el-form><template #footer><el-button @click="dialog=false">取消</el-button><el-button type="primary" @click="save">登记</el-button></template></el-dialog><el-pagination class="pagination" layout="total, prev, pager, next" :total="total" :page-size="q.size"
+<el-dialog v-model="dialog" title="登记安全隐患" width="min(720px, calc(100vw - 32px))"
+  :close-on-click-modal="false" :close-on-press-escape="!creatingIssue" :show-close="!creatingIssue">
+  <el-alert v-if="createError" :title="createError" type="error" :closable="false" />
+  <el-form label-position="top" :disabled="creatingIssue"><el-row :gutter="18"><el-col :span="12"><el-form-item label="隐患编号 *"><el-input v-model="form.issueNo"/></el-form-item></el-col><el-col :span="12"><el-form-item label="隐患标题 *"><el-input v-model="form.title"/></el-form-item></el-col><el-col :span="12"><el-form-item label="所属项目 *"><el-select v-model="form.projectId" filterable :loading="loadingProjects" style="width:100%"><el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id"/></el-select></el-form-item></el-col><el-col :span="6"><el-form-item label="类别"><el-select v-model="form.category"><el-option label="人员行为" value="BEHAVIOR"/><el-option label="设备设施" value="EQUIPMENT"/><el-option label="环境" value="ENVIRONMENT"/><el-option label="管理" value="MANAGEMENT"/></el-select></el-form-item></el-col><el-col :span="6"><el-form-item label="等级"><el-select v-model="form.severity"><el-option v-for="(value,key) in severities" :key="key" :label="value" :value="key"/></el-select></el-form-item></el-col><el-col :span="24"><el-form-item label="现场位置"><el-input v-model="form.location" maxlength="300" /></el-form-item><el-form-item label="隐患描述 *"><el-input v-model="form.description" type="textarea" :rows="3"/></el-form-item></el-col><el-col :span="12"><el-form-item label="发现时间 *"><el-date-picker v-model="form.discoveredAt" placeholder="选择发现时间" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss"/></el-form-item></el-col><el-col :span="12"><el-form-item label="整改期限 *"><el-date-picker v-model="form.deadline" placeholder="选择整改期限" value-format="YYYY-MM-DD"/></el-form-item></el-col></el-row></el-form><p v-if="projectError" role="alert">{{ projectError }} <el-button link type="primary" @click="loadProjects">重试读取项目</el-button></p>
+  <p v-else-if="!loadingProjects && !projects.length">当前没有可登记隐患的进行中项目。</p>
+  <template #footer><el-button :disabled="creatingIssue" @click="dialog=false">取消</el-button><el-button type="primary" :loading="creatingIssue" @click="save">登记</el-button></template></el-dialog><el-pagination class="pagination" layout="total, prev, pager, next" :total="total" :page-size="q.size"
   :current-page="q.page + 1" :disabled="loading" @current-change="(page: number) => { q.page = page - 1; void load(); }" /></div></template>

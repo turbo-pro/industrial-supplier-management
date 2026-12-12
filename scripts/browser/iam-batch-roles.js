@@ -333,4 +333,24 @@ async page => {
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await issue.getByText('已关闭', { exact: true }).waitFor();
 
+  await page.getByRole('button', { name: '重置', exact: true }).click();
+  await page.getByRole('button', { name: '登记隐患', exact: true }).click();
+  const issueForm = page.getByRole('dialog', { name: '登记安全隐患', exact: true });
+  await issueForm.getByRole('textbox', { name: /隐患编号/ }).fill('ISSUE-NEW-LOCATION');
+  await issueForm.getByRole('textbox', { name: /隐患标题/ }).fill('巡检通道问题');
+  await issueForm.getByRole('combobox', { name: /所属项目/ }).press('ArrowDown');
+  await page.getByRole('option', { name: '设备归属验收项目', exact: true }).click();
+  await issueForm.getByRole('textbox', { name: '现场位置', exact: true }).fill('东侧巡检通道');
+  await issueForm.getByRole('textbox', { name: /隐患描述/ }).fill('应清理通道堆放物');
+  const discoveredAt = issueForm.getByPlaceholder('选择发现时间', { exact: true });
+  await discoveredAt.fill('2025-01-01 09:00:00');
+  await discoveredAt.press('Tab');
+  const deadline = issueForm.getByPlaceholder('选择整改期限', { exact: true });
+  await deadline.fill('2099-01-01');
+  await deadline.press('Tab');
+  await issueForm.getByRole('button', { name: '登记', exact: true }).click();
+  await issueForm.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '查看隐患 ISSUE-NEW-LOCATION 的详情', exact: true }).click();
+  await issueDetail.getByText('东侧巡检通道', { exact: true }).waitFor();
+
 }
