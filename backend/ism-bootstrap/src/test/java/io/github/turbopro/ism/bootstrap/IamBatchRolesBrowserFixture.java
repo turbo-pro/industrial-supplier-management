@@ -77,6 +77,7 @@ class IamBatchRolesBrowserFixture {
                   ON f.id=q.action_file_id AND f.tenant_id=q.tenant_id
                 WHERE q.tenant_id=? AND q.ncr_no='NCR-UPLOAD' AND q.status='CLOSED'
                   AND q.verification_comment='复测数据合格' AND f.status='ACTIVE'
+                  AND q.inspected_quantity=1 AND q.defective_quantity=1 AND q.evidence_file_id<>q.action_file_id
                 """, Long.class, f.tenant())).isOne();
         assertThat(jdbc.queryForObject("""
                 SELECT responsible_user_id FROM saf_issue WHERE tenant_id=? AND issue_no='ISSUE-NEW-LOCATION'

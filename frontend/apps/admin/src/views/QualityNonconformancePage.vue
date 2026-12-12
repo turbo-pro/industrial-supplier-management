@@ -19,6 +19,7 @@ const projects = ref<Project[]>([]);
 const events = ref<Event[]>([]);
 const loading = ref(false);
 const saving = ref(false);
+const createError = ref('');
 const createDialog = ref(false);
 const actionDialog = ref(false);
 const eventsDialog = ref(false);
@@ -56,21 +57,34 @@ async function openCreate() {
   Object.assign(form, { ncrNo: '', projectId: '', title: '', category: 'MATERIAL', severity: 'MEDIUM',
     description: '', inspectionDate: '', inspectedQuantity: 1, defectiveQuantity: 1,
     unit: '件', evidenceFileId: '', deadline: '', responsibleUserId: session.actorId ?? '' });
+  createError.value = '';
   createDialog.value = true;
 }
 
 async function create() {
+  if (saving.value) return;
+  createError.value = '';
   if (!form.ncrNo || !form.projectId || !form.title || !form.description || !form.inspectionDate
       || !form.deadline || !form.evidenceFileId || !form.responsibleUserId) {
-    ElMessage.warning('请填写全部必填项'); return;
+    createError.value = '请填写全部必填项'; return;
+  }
+  if (!(form.inspectedQuantity > 0) || !(form.defectiveQuantity > 0) || form.defectiveQuantity > form.inspectedQuantity) {
+    createError.value = '缺陷数量必须大于零且不能超过验收数量';
+    return;
+  }
+  if (form.deadline < form.inspectionDate) {
+    createError.value = '整改期限不能早于验收日期';
+    return;
   }
   saving.value = true;
   try {
     const { error } = await session.client.POST('/quality/nonconformances', { body: { ...form } });
-    if (error) { ElMessage.error(error.error.message); return; }
+    if (error) { createError.value = error.error.message; return; }
     createDialog.value = false;
     ElMessage.success('已登记不符合项');
     await load();
+  } catch {
+    createError.value = '登记结果暂未确认，请按编号查询后再重试';
   } finally { saving.value = false; }
 }
 
@@ -135,7 +149,10 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
       <el-table-column v-for="column in tableColumns.filter(c=>c.visible)" :key="column.key" :label="columnDefinitions.find(c=>c.key===column.key)?.label" :width="column.width"><template #default="{row}"><template v-if="column.key==='title'"><strong>{{row.title}}</strong><div class="subtext">{{row.projectName}} · {{row.supplierName}}</div></template><template v-else-if="column.key==='severity'">{{severities[row.severity as keyof typeof severities]}}</template><template v-else-if="column.key==='quantity'">{{row.defectiveQuantity}} / {{row.inspectedQuantity}} {{row.unit}}</template><el-tag v-else-if="column.key==='status'" :type="row.overdue?'danger':row.status==='CLOSED'?'success':'warning'">{{row.overdue?'已逾期':states[row.status as keyof typeof states]}}</el-tag><template v-else>{{row[column.key]??'—'}}</template></template></el-table-column>
       <el-table-column label="操作" width="210"><template #default="{row}"><el-button v-if="row.status==='OPEN'" link type="primary" @click="openAction(row)">提交措施</el-button><template v-if="row.status==='PENDING_REVIEW'"><el-button link type="success" @click="verify(row,'PASS')">通过</el-button><el-button link type="danger" @click="verify(row,'REJECT')">驳回</el-button></template><el-button link @click="showEvents(row)">历程</el-button></template></el-table-column>
     </el-table><div class="pagination"><el-pagination :current-page="filter.page+1" :total="total" :page-size="filter.size" layout="total, prev, pager, next" @current-change="(page: number) => {filter.page=page-1;load()}" /></div></el-card>
-    <el-dialog v-model="createDialog" title="登记质量不符合项" width="760px"><el-form label-position="top"><el-row :gutter="16">
+    <el-dialog v-model="createDialog" title="登记质量不符合项" width="min(760px, calc(100vw - 32px))"
+      :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+      <el-alert v-if="createError" :title="createError" type="error" :closable="false" />
+      <el-form label-position="top" :disabled="saving"><el-row :gutter="16">
       <el-col :span="12"><el-form-item label="编号 *"><el-input v-model="form.ncrNo" maxlength="64" /></el-form-item></el-col><el-col :span="12"><el-form-item label="标题 *"><el-input v-model="form.title" maxlength="200" /></el-form-item></el-col>
       <el-col :span="12"><el-form-item label="所属项目 *"><el-select v-model="form.projectId" style="width:100%"><el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id" /></el-select></el-form-item></el-col>
       <el-col :span="6"><el-form-item label="类别"><el-select v-model="form.category"><el-option v-for="(label,key) in categories" :key="key" :label="label" :value="key" /></el-select></el-form-item></el-col>
@@ -144,11 +161,11 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
       <el-col :span="8"><el-form-item label="验收数量 *"><el-input-number v-model="form.inspectedQuantity" :min="0.001" :precision="3" /></el-form-item></el-col>
       <el-col :span="8"><el-form-item label="缺陷数量 *"><el-input-number v-model="form.defectiveQuantity" :min="0.001" :precision="3" /></el-form-item></el-col>
       <el-col :span="8"><el-form-item label="单位 *"><el-input v-model="form.unit" maxlength="32" /></el-form-item></el-col>
-      <el-col :span="12"><el-form-item label="验收日期 *"><el-date-picker v-model="form.inspectionDate" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
-      <el-col :span="12"><el-form-item label="整改期限 *"><el-date-picker v-model="form.deadline" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
+      <el-col :span="12"><el-form-item label="验收日期 *"><el-date-picker v-model="form.inspectionDate" placeholder="选择验收日期" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
+      <el-col :span="12"><el-form-item label="整改期限 *"><el-date-picker v-model="form.deadline" placeholder="选择整改期限" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
       <el-col :span="12"><el-form-item label="验收证据文件" required><FileUploadField v-if="createDialog" v-model="form.evidenceFileId" /></el-form-item></el-col>
       <el-col :span="12"><el-form-item label="责任人 ID *"><el-input v-model="form.responsibleUserId" /></el-form-item></el-col>
-    </el-row></el-form><template #footer><el-button @click="createDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="create">登记</el-button></template></el-dialog>
+    </el-row></el-form><template #footer><el-button :disabled="saving" @click="createDialog=false">取消</el-button><el-button type="primary" :loading="saving" @click="create">登记</el-button></template></el-dialog>
     <el-dialog v-model="actionDialog" title="提交纠正预防措施" width="min(680px, calc(100vw - 32px))" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving"><el-form label-position="top" :disabled="saving">
       <el-form-item label="根本原因 *"><el-input v-model="action.rootCause" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
       <el-form-item label="纠正措施 *"><el-input v-model="action.correction" type="textarea" :rows="2" maxlength="2000" /></el-form-item>

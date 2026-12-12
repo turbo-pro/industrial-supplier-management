@@ -210,7 +210,6 @@ async page => {
   const credentialDetailResponse = page.waitForResponse(r => /\/api\/safety\/credentials\/\d+$/.test(new URL(r.url()).pathname) && r.ok());
   await credentialRow.getByRole('button', { name: '查看凭证 TRAINING-PROOF 的详情', exact: true }).click();
   const detailResponse = await credentialDetailResponse;
-  const originalEvidence = (await detailResponse.json()).data.fileId;
   const credentialDetail = page.getByRole('dialog', { name: '安全凭证详情', exact: true });
   await credentialDetail.getByText('待审核', { exact: true }).waitFor();
   const download = page.waitForEvent('download');
@@ -395,16 +394,33 @@ async page => {
   });
   check(otherHistory.status() === 404, 'Owned permission must not expose another user’s history');
 
-  const actor = await page.evaluate(() => sessionStorage.getItem('ism.admin.actorId'));
-  const registerNcr = await page.request.post(new URL('/api/quality/nonconformances', page.url()).href, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { ncrNo: 'NCR-UPLOAD', projectId: '90005', title: '质量证据联验', category: 'MATERIAL',
-      severity: 'MEDIUM', description: '来料检验发现偏差', inspectionDate: '2025-01-01',
-      inspectedQuantity: 5, defectiveQuantity: 1, unit: '件', evidenceFileId: originalEvidence,
-      deadline: '2099-01-01', responsibleUserId: actor },
-  });
-  check(registerNcr.ok(), 'Quality issue fixture could not be registered');
   await page.goto(new URL('/quality/nonconformances', page.url()).href);
+  await page.getByRole('button', { name: '登记不符合项', exact: true }).click();
+  const ncrForm = page.getByRole('dialog', { name: '登记质量不符合项', exact: true });
+  await ncrForm.getByRole('textbox', { name: /编号/ }).fill('NCR-UPLOAD');
+  await ncrForm.getByRole('textbox', { name: /标题/ }).fill('质量证据联验');
+  await ncrForm.getByRole('combobox', { name: /所属项目/ }).press('ArrowDown');
+  await page.getByRole('option', { name: '设备归属验收项目', exact: true }).click();
+  await ncrForm.getByRole('textbox', { name: /问题描述/ }).fill('来料检验发现偏差');
+  const receivedDate = ncrForm.getByPlaceholder('选择验收日期', { exact: true });
+  await receivedDate.fill('2025-01-01');
+  await receivedDate.press('Tab');
+  const correctionDeadline = ncrForm.getByPlaceholder('选择整改期限', { exact: true });
+  await correctionDeadline.fill('2099-01-01');
+  await correctionDeadline.press('Tab');
+  await ncrForm.locator('input[type=file]').setInputFiles({
+    name: 'quality-inspection.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\nQuality inspection'),
+  });
+  await ncrForm.getByText(/quality-inspection.pdf.*上传完成/).waitFor();
+  const defects = ncrForm.getByRole('spinbutton', { name: /缺陷数量/ });
+  await defects.fill('2');
+  await defects.press('Tab');
+  await ncrForm.getByRole('button', { name: '登记', exact: true }).click();
+  await ncrForm.getByText('缺陷数量必须大于零且不能超过验收数量', { exact: true }).waitFor();
+  await defects.fill('1');
+  await defects.press('Tab');
+  await ncrForm.getByRole('button', { name: '登记', exact: true }).click();
+  await ncrForm.waitFor({ state: 'hidden' });
   const ncr = page.getByRole('row').filter({ hasText: 'NCR-UPLOAD' });
   await ncr.getByRole('button', { name: '提交措施', exact: true }).click();
   const measures = page.getByRole('dialog', { name: '提交纠正预防措施', exact: true });
