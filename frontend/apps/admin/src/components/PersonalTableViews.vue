@@ -5,7 +5,7 @@ import type { components } from '@ism/api-client';
 import { useSessionStore } from '../stores/session';
 type Column=components['schemas']['PersonalTableColumn'];
 type View=components['schemas']['PersonalTableView'];
-const props=defineProps<{tableKey:components['schemas']['PersonalTableKey'];defaults:components['schemas']['PersonalTableColumnDefinition'][]}>();
+const props=defineProps<{tableKey:components['schemas']['PersonalTableKey'];defaults:components['schemas']['PersonalTableColumnDefinition'][];columnLabels?:Record<string,string>}>();
 const emit=defineEmits<{change:[columns:Column[]]}>();
 const session=useSessionStore();const views=ref<View[]>([]),sharedViews=ref<View[]>([]),canPublish=ref(false);const catalog=ref(props.defaults);
 const selected=ref('');const available=ref(false);const busy=ref(false);const open=ref(false);
@@ -68,7 +68,7 @@ onMounted(async()=>{emit('change',system());busy.value=true;try{await load(true)
     <el-alert title="共享方案供本租户有此表查看权的用户选择；个人默认优先于共享默认。列方案不改变数据权限或导出范围，编码、名称和操作入口保留。" type="info" :closable="false"/>
     <el-form label-position="top" style="margin-top:12px"><el-form-item label="方案名称"><el-input v-model="name" maxlength="60" :disabled="busy"/></el-form-item><el-checkbox v-model="defaultView" :disabled="busy">下次进入此表时默认使用</el-checkbox></el-form>
     <el-table :data="draft">
-      <el-table-column label="列名"><template #default="{row}">{{catalog.find(c=>c.key===row.key)?.label}}</template></el-table-column>
+      <el-table-column label="列名"><template #default="{row}">{{columnLabels?.[row.key] || catalog.find(c=>c.key===row.key)?.label}}</template></el-table-column>
       <el-table-column label="显示" width="80"><template #default="{row}"><el-checkbox v-model="row.visible" :disabled="busy||catalog.find(c=>c.key===row.key)?.required"/></template></el-table-column>
       <el-table-column label="宽度（像素）" width="200"><template #default="{row}"><el-input-number v-model="row.width" :min="80" :max="600" :step="10" :disabled="busy"/></template></el-table-column>
       <el-table-column label="顺序" width="150"><template #default="{$index}"><el-button link :disabled="busy||$index===0" @click="move($index,-1)">上移</el-button><el-button link :disabled="busy||$index===draft.length-1" @click="move($index,1)">下移</el-button></template></el-table-column>

@@ -192,8 +192,15 @@ async page => {
   await dialog.getByRole('textbox', { name: /合作单位名称/ }).waitFor();
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
   await page.getByRole('columnheader', { name: '合作单位名称', exact: true }).waitFor();
+  const columnSettings = page.getByRole('button', { name: '列设置', exact: true });
+  if (await columnSettings.count()) await columnSettings.click();
+  await page.getByRole('button', { name: '配置列', exact: true }).click();
+  const columnDialog = page.getByRole('dialog', { name: '表格列方案' });
+  await columnDialog.getByText('合作单位名称', { exact: true }).waitFor();
+  await columnDialog.getByRole('button', { name: '取消', exact: true }).click();
+  await columnDialog.waitFor({ state: 'hidden' });
   await row.getByRole('button', { name: '详情', exact: true }).click();
-  await page.getByText('合作单位名称', { exact: true }).waitFor();
+  await page.getByText('合作单位名称', { exact: true }).filter({ visible: true }).waitFor();
   await page.getByRole('button', { name: '编辑档案', exact: true }).click();
   await page.getByRole('textbox', { name: /合作单位名称/ }).waitFor();
   await page.goto(base + '/system/supplier-form');
