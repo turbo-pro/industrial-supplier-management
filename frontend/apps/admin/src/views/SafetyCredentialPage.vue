@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Plus, Refresh } from '@element-plus/icons-vue';
 import type { components } from '@ism/api-client';
+import FileEvidenceActions from '../components/FileEvidenceActions.vue';
 import FileUploadField from '../components/FileUploadField.vue';
 import { useSessionStore } from '../stores/session';
 
@@ -20,6 +21,36 @@ const loading = ref(false);
 const saving = ref(false);
 const dialog = ref(false);
 const items = ref<Credential[]>([]);
+const credentialDetailId = ref<string>();
+const credentialDetail = ref<Credential>();
+const credentialDetailLoading = ref(false);
+const credentialDetailError = ref('');
+let credentialDetailRequest = 0;
+
+function closeCredentialDetail() {
+  credentialDetailRequest++;
+  credentialDetailId.value = undefined;
+  credentialDetail.value = undefined;
+}
+
+async function openCredentialDetail(id: string) {
+  const request = ++credentialDetailRequest;
+  credentialDetailId.value = id;
+  credentialDetail.value = undefined;
+  credentialDetailError.value = '';
+  credentialDetailLoading.value = true;
+  try {
+    const { data, error } = await session.client.GET('/safety/credentials/{id}', { params: { path: { id } } });
+    if (request !== credentialDetailRequest) return;
+    if (data?.data) credentialDetail.value = data.data;
+    else credentialDetailError.value = error?.error.message ?? '凭证详情读取失败，请重试';
+  } catch {
+    if (request === credentialDetailRequest) credentialDetailError.value = '凭证详情读取失败，请重试';
+  } finally {
+    if (request === credentialDetailRequest) credentialDetailLoading.value = false;
+  }
+}
+
 const persons = ref<Person[]>([]);
 const filterPerson = ref<Person>();
 const filterPersons = ref<Person[]>([]);
@@ -170,6 +201,7 @@ async function review(row: Credential, decision: Decision) {
   });
   if (error) { ElMessage.error(error.error.message); return; }
   ElMessage.success('审核结果已保存');
+  if (credentialDetailId.value === row.id) await openCredentialDetail(row.id);
   await load();
   if (eligibility.value?.personId === row.personId) await checkEligibility(row.personId);
 }
@@ -188,6 +220,7 @@ watch(() => route.query.personId, value => {
   void load();
 }, { immediate: true });
 watch(() => session.accessToken, () => {
+  closeCredentialDetail();
   filterPersonRequest++;
   filterPersonLoading.value = false;
   filterPersons.value = [];
@@ -235,7 +268,8 @@ watch(() => session.accessToken, () => {
         <el-table-column label="作业类型" width="120"><template #default="{row}">{{ row.workType ? workTypes[row.workType as keyof typeof workTypes] : '—' }}</template></el-table-column>
         <el-table-column label="有效期" width="220"><template #default="{row}">{{ row.effectiveDate }} 至 {{ row.expiryDate }}</template></el-table-column>
         <el-table-column label="状态" width="125"><template #default="{row}"><el-tag :type="row.currentlyValid ? 'success' : 'warning'">{{ states[row.status as keyof typeof states] }}{{ row.status==='VERIFIED'&&!row.currentlyValid ? '（失效）' : '' }}</el-tag></template></el-table-column>
-        <el-table-column label="操作" width="210"><template #default="{row}">
+        <el-table-column label="操作" width="240"><template #default="{row}">
+          <el-button link type="primary" :aria-label="`查看凭证 ${row.credentialNo} 的详情`" @click="openCredentialDetail(row.id)">详情</el-button>
           <template v-if="row.status==='PENDING'"><el-button link type="success" @click="review(row,'APPROVE')">通过</el-button><el-button link type="danger" @click="review(row,'REJECT')">驳回</el-button></template>
           <el-button v-if="row.status==='VERIFIED'" link type="danger" @click="review(row,'REVOKE')">撤销</el-button>
           <el-button link type="primary" @click="checkEligibility(row.personId)">资格</el-button>
@@ -243,6 +277,26 @@ watch(() => session.accessToken, () => {
       </el-table>
       <el-pagination class="pagination" :current-page="filter.page+1" :page-size="filter.size" :total="total" layout="total, prev, pager, next" @current-change="changePage" />
     </el-card>
+    <el-drawer :model-value="!!credentialDetailId" title="安全凭证详情" size="min(550px, 100vw)" @close="closeCredentialDetail">
+      <p v-if="credentialDetailLoading" role="status">正在读取凭证详情…</p>
+      <div v-else-if="credentialDetailError">
+        <el-alert :title="credentialDetailError" type="error" :closable="false" />
+        <el-button v-if="credentialDetailId" @click="openCredentialDetail(credentialDetailId)">重试读取详情</el-button>
+      </div>
+      <el-descriptions v-else-if="credentialDetail" :column="1" border>
+        <el-descriptions-item label="人员">{{ credentialDetail.personName }}（{{ credentialDetail.personCode }}）</el-descriptions-item>
+        <el-descriptions-item label="凭证">{{ credentialDetail.title }}（{{ credentialDetail.credentialNo }}）</el-descriptions-item>
+        <el-descriptions-item label="有效期">{{ credentialDetail.effectiveDate }} 至 {{ credentialDetail.expiryDate }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ states[credentialDetail.status] }}</el-descriptions-item>
+        <el-descriptions-item label="审核说明">{{ credentialDetail.reviewComment || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="审核时间">{{ credentialDetail.reviewedAt?.replace('T', ' ').slice(0, 19) || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="证据文件"><FileEvidenceActions :file-id="credentialDetail.fileId" /></el-descriptions-item>
+      </el-descriptions>
+      <template v-if="credentialDetail?.status === 'PENDING'" #footer>
+        <el-button type="danger" plain @click="review(credentialDetail, 'REJECT')">驳回</el-button>
+        <el-button type="primary" @click="review(credentialDetail, 'APPROVE')">审核通过</el-button>
+      </template>
+    </el-drawer>
     <el-dialog v-model="dialog" title="登记人员安全凭证" width="min(680px, calc(100vw - 32px))"
       :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
       <el-form label-position="top" :disabled="saving"><el-row :gutter="18">

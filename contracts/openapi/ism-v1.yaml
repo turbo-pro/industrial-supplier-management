@@ -4430,6 +4430,17 @@ paths:
       security: [{ bearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateSafetyCredential' } } } }
       responses: { '200': { description: Credential registered, content: { application/json: { schema: { $ref: '#/components/schemas/SafetyCredentialResponse' } } } }, '400': { $ref: '#/components/responses/ApiFailure' }, '409': { $ref: '#/components/responses/ApiFailure' } }
+  /safety/credentials/{id}:
+    get:
+      operationId: getSafetyCredential
+      tags: [SafetyCredential]
+      security: [{ bearerAuth: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Safety credential detail, content: { application/json: { schema: { $ref: '#/components/schemas/SafetyCredentialResponse' } } } }
+        '401': { $ref: '#/components/responses/ApiFailure' }
+        '403': { $ref: '#/components/responses/ApiFailure' }
+        '404': { $ref: '#/components/responses/ApiFailure' }
   /safety/credentials/{id}/review:
     post:
       operationId: reviewSafetyCredential

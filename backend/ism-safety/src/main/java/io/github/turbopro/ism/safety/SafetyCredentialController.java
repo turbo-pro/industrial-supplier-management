@@ -37,6 +37,12 @@ public class SafetyCredentialController {
         return responses.success(service.create(command));
     }
 
+    @GetMapping("/credentials/{id}")
+    @RequiresPermission("safety:credential:view")
+    public ApiResponse<SafetyCredentialModels.View> detail(@PathVariable @Min(1) long id) {
+        return responses.success(service.detail(id));
+    }
+
     @PostMapping("/credentials/{id}/review")
     @RequiresPermission("safety:credential:review")
     public ApiResponse<SafetyCredentialModels.View> review(@PathVariable long id,

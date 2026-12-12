@@ -65,6 +65,10 @@ public class SafetyCredentialService {
         return view(mapper.get(identity.tenantId(), credentialId));
     }
 
+    public SafetyCredentialModels.View detail(long id) {
+        return view(accessibleCredential(id));
+    }
+
     @Transactional
     public SafetyCredentialModels.View review(long id, SafetyCredentialModels.Review command) {
         var before = accessibleCredential(id);

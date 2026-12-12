@@ -207,9 +207,25 @@ async page => {
   await credentialForm.getByRole('button', { name: '登记待审核', exact: true }).click();
   await credentialForm.waitFor({ state: 'hidden' });
   const credentialRow = page.getByRole('row').filter({ hasText: 'TRAINING-PROOF' });
-  await credentialRow.getByRole('button', { name: '通过', exact: true }).click();
+  const credentialDetailResponse = page.waitForResponse(r => /\/api\/safety\/credentials\/\d+$/.test(new URL(r.url()).pathname) && r.ok());
+  await credentialRow.getByRole('button', { name: '查看凭证 TRAINING-PROOF 的详情', exact: true }).click();
+  const detailResponse = await credentialDetailResponse;
+  const credentialDetail = page.getByRole('dialog', { name: '安全凭证详情', exact: true });
+  await credentialDetail.getByText('待审核', { exact: true }).waitFor();
+  const download = page.waitForEvent('download');
+  await credentialDetail.getByRole('button', { name: '下载', exact: true }).click();
+  const evidence = await download;
+  check(evidence.suggestedFilename() === 'training-proof.pdf' && !(await evidence.failure()), 'Evidence download failed');
+  const deniedCredential = await page.request.get(detailResponse.url(), {
+    headers: { Authorization: `Bearer ${limitedToken}` },
+  });
+  check(deniedCredential.status() === 403, 'Credential details must enforce read access');
+  await credentialDetail.getByRole('button', { name: '审核通过', exact: true }).click();
   await page.getByRole('dialog', { name: '凭证审核', exact: true }).getByRole('button', { name: '确定', exact: true }).click();
   await credentialRow.getByText('已审核', { exact: true }).waitFor();
+  await credentialDetail.getByText('已审核', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await credentialDetail.waitFor({ state: 'hidden' });
   await page.getByText('人员详情验收：凭证满足入场条件', { exact: true }).waitFor();
   await page.getByRole('button', { name: '重置', exact: true }).click();
   await page.getByText('人员详情验收：凭证满足入场条件', { exact: true }).waitFor({ state: 'hidden' });
