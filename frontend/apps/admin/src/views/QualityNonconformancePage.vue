@@ -104,14 +104,46 @@ async function load() {
   } finally { loading.value = false; }
 }
 
-async function openCreate() {
-  const { data } = await session.client.GET('/projects', { params: { query: { status: 'ACTIVE', page: 0, size: 100 } } });
-  projects.value = data?.data?.items ?? [];
+const projectLoading = ref(false);
+const projectError = ref('');
+const projectKeyword = ref('');
+const selectedProject = ref<Project>();
+let projectRequest = 0;
+
+async function searchProjects(keyword = '') {
+  const request = ++projectRequest;
+  const token = session.accessToken;
+  projectKeyword.value = keyword.trim().slice(0, 100);
+  projectLoading.value = true;
+  projectError.value = '';
+  projects.value = [];
+  try {
+    const { data, error } = await session.client.GET('/projects', {
+      params: { query: { keyword: projectKeyword.value || undefined, status: 'ACTIVE', page: 0, size: 100 } },
+    });
+    if (request !== projectRequest || token !== session.accessToken) return;
+    projects.value = data?.data?.items ?? [];
+    if (!data?.data) projectError.value = error?.error.message ?? '项目读取失败';
+  } catch {
+    if (request === projectRequest && token === session.accessToken) projectError.value = '项目读取失败';
+  } finally {
+    if (request === projectRequest && token === session.accessToken) projectLoading.value = false;
+  }
+}
+
+function selectProject(id: string) {
+  selectedProject.value = projects.value.find(project => project.id === id)
+    ?? (selectedProject.value?.id === id ? selectedProject.value : undefined);
+}
+
+function openCreate() {
+  selectedProject.value = undefined;
   Object.assign(form, { ncrNo: '', projectId: '', title: '', category: 'MATERIAL', severity: 'MEDIUM',
     description: '', inspectionDate: '', inspectedQuantity: 1, defectiveQuantity: 1,
     unit: '件', evidenceFileId: '', deadline: '', responsibleUserId: session.actorId ?? '' });
   createError.value = '';
   createDialog.value = true;
+  void searchProjects();
   void loadResponsibleUsers();
 }
 
@@ -210,6 +242,10 @@ async function showEvents(row: Ncr) {
 watch(() => session.accessToken, () => {
   closeReviewDetail();
   createDialog.value = false;
+  projectRequest++;
+  projectLoading.value = false;
+  projects.value = [];
+  selectedProject.value = undefined;
   responsibleUsers.value = [];
   responsibleLoading.value = false;
   responsibleNotice.value = '';
@@ -237,7 +273,19 @@ onMounted(() => { if(typeof route.query.keyword==='string')filter.keyword=route.
       <el-alert v-if="createError" :title="createError" type="error" :closable="false" />
       <el-form label-position="top" :disabled="saving"><el-row :gutter="16">
       <el-col :span="12"><el-form-item label="编号 *"><el-input v-model="form.ncrNo" maxlength="64" /></el-form-item></el-col><el-col :span="12"><el-form-item label="标题 *"><el-input v-model="form.title" maxlength="200" /></el-form-item></el-col>
-      <el-col :span="12"><el-form-item label="所属项目 *"><el-select v-model="form.projectId" style="width:100%"><el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id" /></el-select></el-form-item></el-col>
+      <el-col :span="12"><el-form-item label="所属项目" required>
+        <el-select v-model="form.projectId" filterable remote :remote-method="searchProjects"
+          :loading="projectLoading" placeholder="搜索项目名称或编码" style="width:100%" @change="selectProject">
+          <el-option v-if="selectedProject && !projects.some(project => project.id === selectedProject?.id)"
+            :label="selectedProject.name" :value="selectedProject.id" />
+          <el-option v-for="project in projects" :key="project.id" :label="project.name" :value="project.id" />
+        </el-select>
+        <template v-if="projectError">
+          <span role="alert">{{ projectError }}</span>
+          <el-button link type="primary" @click="searchProjects(projectKeyword)">重试读取项目</el-button>
+        </template>
+        <span v-else-if="!projectLoading && !projects.length" role="status">没有匹配的进行中项目</span>
+      </el-form-item></el-col>
       <el-col :span="6"><el-form-item label="类别"><el-select v-model="form.category"><el-option v-for="(label,key) in categories" :key="key" :label="label" :value="key" /></el-select></el-form-item></el-col>
       <el-col :span="6"><el-form-item label="等级"><el-select v-model="form.severity"><el-option v-for="(label,key) in severities" :key="key" :label="label" :value="key" /></el-select></el-form-item></el-col>
       <el-col :span="24"><el-form-item label="问题描述 *"><el-input v-model="form.description" type="textarea" :rows="3" maxlength="2000" /></el-form-item></el-col>

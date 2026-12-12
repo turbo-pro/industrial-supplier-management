@@ -399,7 +399,10 @@ async page => {
   const ncrForm = page.getByRole('dialog', { name: '登记质量不符合项', exact: true });
   await ncrForm.getByRole('textbox', { name: /编号/ }).fill('NCR-UPLOAD');
   await ncrForm.getByRole('textbox', { name: /标题/ }).fill('质量证据联验');
-  await ncrForm.getByRole('combobox', { name: /所属项目/ }).press('ArrowDown');
+  const ncrProject = ncrForm.getByRole('combobox', { name: /所属项目/ });
+  await ncrProject.fill('NO-MATCHING-NCR-PROJECT');
+  await ncrForm.getByText('没有匹配的进行中项目', { exact: true }).waitFor();
+  await ncrProject.fill('设备归属验收');
   await page.getByRole('option', { name: '设备归属验收项目', exact: true }).click();
   await ncrForm.getByRole('textbox', { name: /问题描述/ }).fill('来料检验发现偏差');
   await ncrForm.getByRole('combobox', { name: /整改责任人/ }).press('ArrowDown');
